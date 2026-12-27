@@ -101,7 +101,7 @@ end
   Tc.o = (Tc_old.o_sunlit * PAI.o_sunlit + Tc_old.o_shaded * PAI.o_shaded) / PAI_o_sum
   Tc.u = (Tc_old.u_sunlit * PAI.u_sunlit + Tc_old.u_shaded * PAI.u_shaded) / PAI_u_sum
   return netRadiation_LW!(Tc, lai_o, lai_u, pai_o, pai_u, PAI, Ω, Tair, RH,
-    Rln_in, Rns_o, Rns_u, Rns_g, Rns, Rnl, Rn)
+    Rln_in, Rns_o, Rns_u, Rns_g, Rns, Rnl, Rn; sky=env.sky)
 end
 
 @inline function _leaf_gas_exchange!(leaf, env, aero, f_soilwater, is_daytime)
@@ -159,7 +159,9 @@ function solve_canopy_energy_balance!(
 ) where {T}
   # 独立调用沿用原接口，小时驱动在 prepare_hour! 中初始化一次。
   _canopy_constants!(cache, forcing, geo_params)
-  env = (; met, forcing, geo=geo_params, biophys=biophys_params, CosZs)
+  (; lai_o, lai_u, Ω) = geo_params
+  sky = _longwave_forcing(forcing.Tair, forcing.RH, lai_o, lai_u, Ω, forcing.Rln_in)
+  env = (; met, forcing, geo=geo_params, biophys=biophys_params, CosZs, sky)
   (; perc_snow_o, perc_snow_u, frac_snow) = snow_params
   radiation = _prepare_canopy!(cache, env, snow_params, perc_snow_o, perc_snow_u)
   surface = (; Tc, frac_water, frac_snow)

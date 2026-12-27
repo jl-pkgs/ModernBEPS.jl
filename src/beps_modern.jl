@@ -27,11 +27,11 @@ function simulate(forcing::MetSeries, lai::Vector, dates::AbstractVector;
   lon::FT=120.0, lat::FT=20.0,
   kstep::Float64=360.0,
   fix_snowpack=true, fix_annual_Ta=true,
-  SolveSM_fn=SolveSM_BEPS,
+  SolveSM_fn::F=SolveSM_BEPS,
   SM_obs::Union{Nothing, AbstractMatrix}=nothing,
   TS_obs::Union{Nothing, AbstractMatrix}=nothing,
   VARS_STATE::Vector{Symbol}=DEFAULT_STATE_EXPORT,
-  VARS_CACHE::Vector{Symbol}=DEFAULT_CACHE_EXPORT, kw...) where {FT<:AbstractFloat}
+  VARS_CACHE::Vector{Symbol}=DEFAULT_CACHE_EXPORT, kw...) where {FT<:AbstractFloat,F}
 
   state = deepcopy(state) # 避免外部状态被修改
   met = Met()

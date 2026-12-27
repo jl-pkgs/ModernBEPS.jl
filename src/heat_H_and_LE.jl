@@ -11,9 +11,8 @@ function latent_heat!(leleaf::Leaf, Gw::Leaf, VPD, slope, Tc_old::Leaf, Tair, ρ
   leleaf.u_shaded = Gw.u_shaded * (VPD + slope * (Tc_old.u_shaded - Tair)) * ρₐ * cp / γ
 end
 
-function transpiration_jl(T_leaf::Leaf, Ta::Float64, RH::Float64, Gtrans::Leaf, lai::Leaf)
-
-  met = meteo_pack_jl(Ta, RH)
+function transpiration_jl(T_leaf::Leaf, Ta::Float64, RH::Float64, Gtrans::Leaf, lai::Leaf;
+  met=meteo_pack_jl(Ta, RH))
   (; ρₐ, cp, VPD, λ, Δ, γ) = met
 
   T = Leaf() # transpiration
@@ -35,7 +34,7 @@ function sensible_heat(T_w::FT, T_a::FT, ρₐ::FT, cp::FT, gH::FT)::FT
   (T_w - T_a) * ρₐ * cp * gH
 end
 
-function sensible_heat(T_leaf::Leaf, T_a::FT, ρₐ::FT, cp::FT, gH::Leaf)
+@inline function sensible_heat(T_leaf::Leaf, T_a::FT, ρₐ::FT, cp::FT, gH::Leaf)
   SH = Leaf()
   SH.o_sunlit = (T_leaf.o_sunlit - T_a) * ρₐ * cp * gH.o_sunlit
   SH.o_shaded = (T_leaf.o_shaded - T_a) * ρₐ * cp * gH.o_shaded
@@ -45,9 +44,7 @@ function sensible_heat(T_leaf::Leaf, T_a::FT, ρₐ::FT, cp::FT, gH::Leaf)
 end
 
 function sensible_heat_jl(T_leaf::Leaf, T_ground::FT, Ta::FT, RH::FT,
-  Gheat::Leaf, Gheat_g::FT, lai::Leaf)
-
-  met = meteo_pack_jl(Ta, RH)
+  Gheat::Leaf, Gheat_g::FT, lai::Leaf; met=meteo_pack_jl(Ta, RH))
   (; ρₐ, cp) = met # cp: specific heat of moist air above canopy
 
   SH = sensible_heat(T_leaf, Ta, ρₐ, cp, Gheat)

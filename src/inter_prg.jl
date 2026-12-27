@@ -43,11 +43,11 @@ function advance_substep!(state, et, leaf, surface, ps, env, opts)
 
   # 上一步的感热启动叶温迭代，冠层下方的辐射和导度驱动地表交换。
   canopy = canopy_exchange!(leaf, surface, env, et.Qhc_o, f_soilwater; atol, maxn)
-  canopy_water!(state, et, leaf, surface, forcing, kstep)
+  canopy_water!(state, et, leaf, surface, env, kstep)
   ground_exchange!(state, et, surface, ps, forcing, canopy, kstep)
   melt_snow!(state, surface, forcing.Tair, kstep)
   et.Qhc_o, et.Qhc_u, et.Qhg = sensible_heat_jl(leaf.Tc_new, state.Tsnow_c.T_surf,
-    forcing.Tair, forcing.RH, leaf.Gh, canopy.Gheat_g, leaf.PAI)
+    forcing.Tair, forcing.RH, leaf.Gh, canopy.Gheat_g, leaf.PAI; met=env.met)
 
   # 地表热通量、根系吸水和土壤蒸发已确定，更新土壤剖面。
   UpdateHeatFlux(state, T_bottom, kstep; fix_Tsoil)
@@ -66,6 +66,7 @@ function prepare_hour!(leaf, surface, state, forcing, veg, jday, hour, lon, lat,
     pai_o=lai_o + stem_o, pai_u=lai_u + stem_u)
   biophys = (; g0_w, g1_w, Vcmax_sunlit, Vcmax_shaded)
   met = meteo_pack_jl(Tair, RH)
+  sky = _longwave_forcing(Tair, RH, lai_o, lai_u, Ω, forcing.Rln_in)
   precip = forcing.Prcp / step / 1000  # [mm h⁻¹] → [m s⁻¹]
 
   _canopy_constants!(leaf, forcing, geo)
@@ -77,7 +78,7 @@ function prepare_hour!(leaf, surface, state, forcing, veg, jday, hour, lon, lat,
   state.z_water < 0.001 && (state.z_water = 0.0)  # [m] 仅在小时开始时处理
   clamp!(state.Tsnow_p, state.Tsnow_c, Tair)
   clamp!(state.Tsnow_c, state.Tsnow_c, Tair)
-  return (; forcing, met, precip, CosZs, geo, biophys)
+  return (; forcing, met, precip, CosZs, geo, biophys, sky)
 end
 
 # BEPS 用末子步的瞬时速率换算整小时 ET 和 GPP。

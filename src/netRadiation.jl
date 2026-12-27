@@ -139,9 +139,10 @@ function netRadiation_LW!(T::Layer3{FT},
   lai::Leaf,
   Ω::FT, Tair::FT, RH::FT, Rln_in::FT,
   Rns_o::FT, Rns_u::FT, Rns_g::FT,
-  Rns_Leaf::Leaf, Rnl_Leaf::Leaf, Rn_Leaf::Leaf) where {FT<:Real}
+  Rns_Leaf::Leaf, Rnl_Leaf::Leaf, Rn_Leaf::Leaf;
+  sky=_longwave_forcing(Tair, RH, lai_o, lai_u, Ω, Rln_in)) where {FT<:Real}
 
-  Rnl_o, Rnl_u, Rnl_g = cal_Rln_Longwave(Tair, RH, T, lai_o, lai_u, Ω, Rln_in)
+  Rnl_o, Rnl_u, Rnl_g = cal_Rln_Longwave(T, sky)
 
   # 计算植被和地面的总净辐射
   Rn_o = Rns_o + Rnl_o
@@ -170,10 +171,14 @@ end
 function cal_Rln_Longwave(Tair::FT, RH::FT, T::Layer3{FT},
   lai_o::FT, lai_u::FT, Ω::FT, Rln_in::FT) where {FT<:Real}
 
-  # indicators to describe leaf distribution angles in canopy. slightly related with LAI
-  cosQ_o::FT = 0.537 + 0.025 * lai_o  # Luo2018, A10, a representative zenith angle for diffuse radiation transmission
-  cosQ_u::FT = 0.537 + 0.025 * lai_u
+  sky = _longwave_forcing(Tair, RH, lai_o, lai_u, Ω, Rln_in)
+  return cal_Rln_Longwave(T, sky)
+end
 
+# 漫射透过率和大气下行长波 [W m⁻²] 在本小时内保持不变。
+function _longwave_forcing(Tair::FT, RH, lai_o, lai_u, Ω, Rln_in) where {FT<:Real}
+  cosQ_o::FT = 0.537 + 0.025 * lai_o
+  cosQ_u::FT = 0.537 + 0.025 * lai_u
   τ_o_df::FT = exp(-0.5 * Ω * lai_o / cosQ_o)
   τ_u_df::FT = exp(-0.5 * Ω * lai_u / cosQ_u)
 
@@ -182,12 +187,17 @@ function cal_Rln_Longwave(Tair::FT, RH::FT, T::Layer3{FT},
   ϵ_air = 1.0 - exp(-(pow(ea * 10.0, (Tair + 273.15) / 1200.0)))
   ϵ_air = clamp(ϵ_air, 0.7, 1.0)
 
+  Rl_air = isfinite(Rln_in) ? Rln_in : cal_Rln(ϵ_air, Tair)
+  return (; τ_o_df, τ_u_df, Rl_air)
+end
+
+function cal_Rln_Longwave(T::Layer3, sky)
+  (; τ_o_df, τ_u_df, Rl_air) = sky
   ϵ_o = 0.98
   ϵ_u = 0.98
   ϵ_g = 0.96
 
   # 计算植被和地面的净长波辐射
-  Rl_air = isfinite(Rln_in) ? Rln_in : cal_Rln(ϵ_air, Tair)
   Rl_o = cal_Rln(ϵ_o, T.o)
   Rl_u = cal_Rln(ϵ_u, T.u)
   Rl_g = cal_Rln(ϵ_g, T.g)

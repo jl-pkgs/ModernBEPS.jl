@@ -27,13 +27,14 @@ function ground_albedo!(surface, θ_prev, hydraulic, veg)
   return nothing
 end
 
-function canopy_water!(state, et, leaf, surface, forcing, kstep)
+function canopy_water!(state, et, leaf, surface, env, kstep)
+  (; met, forcing) = env
   (; Tair, RH) = forcing
   (; Tc_new, Gw, LAI, Gw_wet, PAI) = leaf
   (; frac_water, frac_snow, m_water, m_snow) = surface
-  et.Trans_o, et.Trans_u = transpiration_jl(Tc_new, Tair, RH, Gw, LAI)
+  et.Trans_o, et.Trans_u = transpiration_jl(Tc_new, Tair, RH, Gw, LAI; met)
   et.Eil_o, et.Eil_u, et.EiS_o, et.EiS_u = evaporation_canopy_jl(
-    Tc_new, Tair, RH, Gw_wet, PAI, frac_water, frac_snow)
+    Tc_new, Tair, RH, Gw_wet, PAI, frac_water, frac_snow; met)
   rainfall_stage2_jl(et.Eil_o, et.Eil_u, m_water; kstep)
   m_water_prev = state.m_water::Layer2{FT}
   m_water_prev .= m_water
