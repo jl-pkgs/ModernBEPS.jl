@@ -7,6 +7,7 @@ o, u积雪的变化
 function snow_change(m_snow_pre::FT, snowrate::FT, kstep::FT,
   ρ_new_snow::FT, lai::FT, Ω::FT) where {FT<:Real}
 
+  lai == 0 && return (0.0, 0.0, 0.0, 0.0)
   massMax_snow = 0.1 * lai
   areaMax_snow = 0.01 * lai
 
@@ -62,7 +63,7 @@ function snowpack_stage1_jl(Tair::Float64, prcp::Float64,
   snowrate = Tair > 0 ? 0 : prcp * ρ_w / ρ_new
 
   mass2rate(Δm) = Δm / ρ_new / kstep # [kg m-2] -> [m s-1]
-  cal_SnowPerc(m_snow, massMax_snow) = clamp(m_snow / massMax_snow, 0.0, 1.0)
+  cal_SnowPerc(m, capacity) = capacity > 0 ? clamp(m / capacity, 0.0, 1.0) : 0.0
 
   # kg2m 
   if Tair < 0
@@ -79,10 +80,10 @@ function snowpack_stage1_jl(Tair::Float64, prcp::Float64,
   else
     snowrate_o = 0.0
     m_snow.o = m_snow_pre.o
-    frac_snow.o = clamp(m_snow.o / massMax_snow_o, 0.0, 1.0)
+    frac_snow.o = cal_SnowPerc(m_snow.o, massMax_snow_o)
 
     m_snow.u = m_snow_pre.u
-    frac_snow.u = clamp(m_snow.u / massMax_snow_u, 0.0, 1.0)
+    frac_snow.u = cal_SnowPerc(m_snow.u, massMax_snow_u)
     # area_snow.o = area_snow.o # area 不变
     # area_snow.u = area_snow.u
     δ_zs = 0.0

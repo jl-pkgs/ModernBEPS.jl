@@ -1,6 +1,7 @@
 # - m    : [kg m-2]
 # - prcp : [m m-2 s-1]
 function water_change(m_water_pre, prcp, lai, Ω; kstep=360.0)
+  lai == 0 && return (0.0, 0.0, 0.0)
   mMax_water = 0.1 * lai
   τ = 1 - exp(-lai * Ω)
   m_water_o = m_water_pre + prcp * kstep * ρ_w * τ

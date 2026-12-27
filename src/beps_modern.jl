@@ -11,6 +11,8 @@ Run BEPS simulation using the modern `ParamBEPS + StateBEPS` API.
 - `state`       : `StateBEPS` initial state (copied internally, external value unchanged)
 - `lon`, `lat`  : longitude and latitude [°]
 - `clumping`    : canopy clumping index (default 0.85)
+- `canopy_energy` : `:legacy` for the original C-compatible scheme, or `:conservative`
+                    for a common sun/shade geometry and a closed radiation budget.
 - `SM_obs`      : observed soil moisture [m³/m³], `nlayer × ntime` matrix; when provided,
                   `UpdateSoilMoisture` is skipped and each hourly θ is prescribed from data
 - `TS_obs`   : observed soil temperature [°C], `nlayer × ntime` matrix; when provided,
@@ -25,7 +27,7 @@ and a `CacheSeries`
 function simulate(forcing::MetSeries, lai::Vector, dates::AbstractVector;
   ps::ParamBEPS, state::StateBEPS,
   lon::FT=120.0, lat::FT=20.0,
-  kstep::Float64=360.0,
+  kstep::Float64=360.0, canopy_energy::Symbol=:legacy,
   fix_snowpack=true, fix_annual_Ta=true,
   SolveSM_fn::F=SolveSM_BEPS,
   SM_obs::Union{Nothing, AbstractMatrix}=nothing,
@@ -76,7 +78,7 @@ function simulate(forcing::MetSeries, lai::Vector, dates::AbstractVector;
     _lai = lai[k]
 
     inter_prg_jl(jday, hour, lon, lat, _lai, clumping,
-      met, ps, state, mid_flux, mid_ET, cache; surface, kstep,
+      met, ps, state, mid_flux, mid_ET, cache; surface, kstep, canopy_energy,
       fix_snowpack, fix_annual_Ta, Ta_annual, fix_sm, fix_Tsoil, SolveSM_fn)
 
     fluxes[i] = mid_flux
