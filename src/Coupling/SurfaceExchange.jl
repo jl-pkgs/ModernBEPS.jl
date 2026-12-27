@@ -1,5 +1,5 @@
 # 雨雪先截留，冠层蒸发和地面融冻在各自的能量平衡求解后更新。
-function intercept_precipitation!(surface, state, env, kstep, fix_snowpack)
+function intercept_precipitation!(state, surface, env, kstep, fix_snowpack)
   (; Tair) = env.forcing
   (; lai_o, lai_u, Ω) = env.geo
   (; ρ_snow, α_v_sw, α_n_sw, m_snow, m_water, frac_snow, frac_water, A_snow) = surface
@@ -13,33 +13,21 @@ end
 
 function ground_albedo!(surface, θ_prev, hydraulic, veg)
   θ = θ_prev[2]  # BEPS 用第二层含水量计算土壤反照率
-  (; θ_res, θ_sat) = hydraulic
+  θ_dry = 0.5 * hydraulic.θ_res[2]
+  θ_sat = hydraulic.θ_sat[2]
   (; α_soil_sat, α_soil_dry) = veg
-  α_g = if θ < θ_res[2] * 0.5
+  α_g = if θ < θ_dry
     α_soil_dry
   else
-    (θ - θ_res[2] * 0.5) / (θ_sat[2] - θ_res[2] * 0.5) *
-      (α_soil_sat - α_soil_dry) + α_soil_dry
+    wetness = (θ - θ_dry) / (θ_sat - θ_dry)
+    wetness * (α_soil_sat - α_soil_dry) + α_soil_dry
   end
   surface.α_v.g = 2.0 / 3.0 * α_g
   surface.α_n.g = 4.0 / 3.0 * α_g
   return nothing
 end
 
-function canopy_exchange!(leaf, surface, env, H_canopy_o, f_soilwater, atol, maxn)
-  (; A_snow, frac_snow, frac_water, α_v_sw, α_n_sw, α_v, α_n, Tc) = surface
-  perc_snow_o = A_snow.o / env.geo.lai_o / 2
-  perc_snow_u = A_snow.u / env.geo.lai_u / 2
-  snow = (; perc_snow_o, perc_snow_u, frac_snow, frac_water, α_v_sw, α_n_sw, α_v, α_n)
-  Tc.g = env.forcing.Tair
-  Rn_o, Rn_u, Rn_g, ra_g, _ = solve_canopy_energy_balance!(
-    leaf, env, snow, Tc, H_canopy_o, f_soilwater, frac_water; atol, maxn)
-
-  # 地面净辐射 [W m⁻²]、地面至参考高度的传热导度 [m s⁻¹]、下层冠温 [°C]
-  return (; Rn_g, Gheat_g=1 / ra_g, Tc_u=Tc.u, Net_Rad=Rn_o + Rn_u + Rn_g)
-end
-
-function canopy_water!(et, surface, m_water_prev, leaf, forcing, kstep)
+function canopy_water!(state, et, leaf, surface, forcing, kstep)
   (; Tair, RH) = forcing
   (; Tc_new, Gw, LAI, Gw_wet, PAI) = leaf
   (; frac_water, frac_snow, m_water, m_snow) = surface
@@ -47,12 +35,13 @@ function canopy_water!(et, surface, m_water_prev, leaf, forcing, kstep)
   et.Eil_o, et.Eil_u, et.EiS_o, et.EiS_u = evaporation_canopy_jl(
     Tc_new, Tair, RH, Gw_wet, PAI, frac_water, frac_snow)
   rainfall_stage2_jl(et.Eil_o, et.Eil_u, m_water; kstep)
+  m_water_prev = state.m_water::Layer2{FT}
   m_water_prev .= m_water
   snowpack_stage2_jl(et.EiS_o, et.EiS_u, m_snow; kstep)
   return nothing
 end
 
-function ground_exchange!(et, surface, state, ps, forcing, canopy, kstep)
+function ground_exchange!(state, et, surface, ps, forcing, canopy, kstep)
   (; Tair, RH) = forcing
   (; Rn_g, Gheat_g, Tc_u) = canopy
   (; frac_snow, m_snow, ρ_snow) = surface

@@ -1,16 +1,16 @@
 include("Coupling/CanopySolver.jl")
 include("Coupling/SurfaceExchange.jl")
-include("Coupling/BEPSSequential.jl")
 
 """
-    inter_prg_jl(jday, hour, lon, lat, lai, Ω, forcing, ps, state, flux, et, cache; ...)
+    inter_prg_jl(jday, hour, lon, lat, lai, Ω, forcing, ps, state, flux, et, leaf; ...)
 
-推进 BEPS 一小时。气象、几何和光合参数每小时准备一次，物理过程按
-`kstep` [s] 推进。连续调用时可复用同一站点的 `surface::SurfaceCache`。
+推进 BEPS 一小时。气象、几何和光合参数每小时准备一次。
+子步数按 `round(Int, 3600 / kstep)` 计算，建议选用能整除 3600 s 的步长。
+连续调用时可复用同一站点的 `surface::SurfaceCache`。
 """
 function inter_prg_jl(jday::Int, hour::Int, lon::T, lat::T, lai::T, Ω::T,
   forcing::Met, ps::ParamBEPS{T}, state::StateBEPS,
-  mid_flux::Flux, mid_ET::ETFlux, cache::LeafCache;
+  flux::Flux, et::ETFlux, leaf::LeafCache;
   kstep::Float64=360.0, atol::Float64=0.02, maxn::Int=10,
   fix_sm::Bool=false, fix_Tsoil::Bool=false, fix_Ta_annual::Bool=true,
   fix_snowpack::Bool=true, Ta_annual::Float64=10.0,
@@ -19,35 +19,59 @@ function inter_prg_jl(jday::Int, hour::Int, lon::T, lat::T, lai::T, Ω::T,
   isfinite(kstep) && kstep > 0 || throw(ArgumentError("kstep 必须是有限正数 [s]"))
   nsub = round(Int, step / kstep)
   nsub > 0 || throw(ArgumentError("每小时至少需要一个子步，当前 kstep = $kstep s"))
-  env = prepare_hour!(cache, surface, state, forcing, ps.veg, jday, hour, lon, lat, lai, Ω)
+  env = prepare_hour!(leaf, surface, state, forcing, ps.veg, jday, hour, lon, lat, lai, Ω)
   T_bottom = fix_Ta_annual ? Ta_annual : forcing.Tair  # [°C]
-  scheme = BEPSSequential(; kstep, atol, maxn, fix_sm, fix_Tsoil, fix_snowpack,
-    T_bottom, SolveSM_fn)
+  opts = (; kstep, atol, maxn, fix_snowpack, fix_Tsoil, fix_sm, T_bottom, SolveSM_fn)
 
-  mid_ET.Qhc_o = state.Qhc_o
+  et.Qhc_o = state.Qhc_o
   for k in 1:nsub
     k > 1 && (state.Tsnow_p .= state.Tsnow_c)
-    mid_flux.Net_Rad = advance_substep!(scheme, state, ps, env, cache, surface, mid_ET)
+    flux.Net_Rad = advance_substep!(state, et, leaf, surface, ps, env, opts)
   end
-  finish_hour!(mid_flux, mid_ET, state, cache.GPP, surface, forcing.Tair)
+  finish_hour!(flux, et, state, leaf.GPP, surface, forcing.Tair)
 end
 
-function prepare_hour!(cache, surface, state, forcing, veg, jday, hour, lon, lat, lai, Ω)
+function advance_substep!(state, et, leaf, surface, ps, env, opts)
+  (; forcing) = env
+  (; kstep, atol, maxn, fix_snowpack, fix_Tsoil, fix_sm, T_bottom, SolveSM_fn) = opts
+
+  # 冠层截留雨雪，穿透雨留给本步的土壤入渗。
+  state.r_rain_g = intercept_precipitation!(state, surface, env, kstep, fix_snowpack)
+  ground_albedo!(surface, state.θ_prev, ps.hydraulic, ps.veg)
+  soil_water_factor_v2(state, ps)
+  f_soilwater = min(state.f_soilwater, 1.0)
+
+  # 上一步的感热启动叶温迭代，冠层下方的辐射和导度驱动地表交换。
+  canopy = canopy_exchange!(leaf, surface, env, et.Qhc_o, f_soilwater; atol, maxn)
+  canopy_water!(state, et, leaf, surface, forcing, kstep)
+  ground_exchange!(state, et, surface, ps, forcing, canopy, kstep)
+  melt_snow!(state, surface, forcing.Tair, kstep)
+  et.Qhc_o, et.Qhc_u, et.Qhg = sensible_heat_jl(leaf.Tc_new, state.Tsnow_c.T_surf,
+    forcing.Tair, forcing.RH, leaf.Gh, canopy.Gheat_g, leaf.PAI)
+
+  # 地表热通量、根系吸水和土壤蒸发已确定，更新土壤剖面。
+  UpdateHeatFlux(state, T_bottom, kstep; fix_Tsoil)
+  Root_Water_Uptake(state, et.Trans_o, et.Trans_u, et.Evap_soil)
+  UpdateSoilMoisture(state, ps, kstep; fix_sm, SolveSM_fn)
+  return canopy.Net_Rad
+end
+
+function prepare_hour!(leaf, surface, state, forcing, veg, jday, hour, lon, lat, lai, Ω)
   (; Tair, RH, Rs) = forcing
   (; z_canopy_o, z_canopy_u, z_wind, g0_w, g1_w, VCmax25, N_leaf, slope_Vc) = veg
   CosZs = s_coszs(jday, hour, lat, lon)
   Vcmax_sunlit, Vcmax_shaded = VCmax(lai, Ω, CosZs, VCmax25, N_leaf, slope_Vc)
-  lai_o, lai_u, stem_o, stem_u = lai2!(veg, Ω, CosZs, lai, cache.LAI, cache.PAI)
+  lai_o, lai_u, stem_o, stem_u = lai2!(veg, Ω, CosZs, lai, leaf.LAI, leaf.PAI)
   geo = (; z_canopy_o, z_canopy_u, z_wind, Ω, lai_o, lai_u,
     pai_o=lai_o + stem_o, pai_u=lai_u + stem_u)
   biophys = (; g0_w, g1_w, Vcmax_sunlit, Vcmax_shaded)
   met = meteo_pack_jl(Tair, RH)
   precip = forcing.Prcp / step / 1000  # [mm h⁻¹] → [m s⁻¹]
 
-  _canopy_constants!(cache, forcing, geo)
-  cache.Tc_old .= Tair - 0.5
+  _canopy_constants!(leaf, forcing, geo)
+  leaf.Tc_old .= Tair - 0.5
   surface.ρ_snow[] = state.ρ_snow
-  surface.A_snow .= 0.0  # 无降雪时 snowpack_stage1_jl 不写覆雪面积
+  surface.A_snow .= 0.0  # Tair ≥ 0 °C 时 snowpack_stage1_jl 不写覆雪面积
   surface.α_v .= Rs <= 0 ? 0.0 : veg.α_canopy_vis
   surface.α_n .= Rs <= 0 ? 0.0 : veg.α_canopy_nir
   state.z_water < 0.001 && (state.z_water = 0.0)  # [m] 仅在小时开始时处理
@@ -56,7 +80,7 @@ function prepare_hour!(cache, surface, state, forcing, veg, jday, hour, lon, lat
   return (; forcing, met, precip, CosZs, geo, biophys)
 end
 
-# 沿用 BEPS 末子步通量和整小时换算，避免重构时改变输出定义。
+# BEPS 用末子步的瞬时速率换算整小时 ET 和 GPP。
 function finish_hour!(flux, et, state, GPP, surface, Tair)
   state.Qhc_o = et.Qhc_o
   state.ρ_snow = surface.ρ_snow[]
