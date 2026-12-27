@@ -21,7 +21,7 @@ using BEPS, Test
       BEPS.inter_prg_jl(172, hour, 120.0, 30.0, 3.0, 0.85, met,
         ps, st, flux, et, leaf; Ta_annual=11.0, opts..., kw...)
       (; flux.GPP, flux.Trans, flux.Evap, flux.Net_Rad, flux.SH, flux.LH,
-        st.z_snow, st.z_water, st.ρ_snow, st.Qhc_o, st.inf,
+        st.z_snow, st.z_water, st.ρ_snow, st.Qhc_o, st.inf, G_top=st.G[1],
         θ=copy(st.θ), Tsoil=copy(st.Tsoil_c), Tc=copy(leaf.Tc_new))
     end
   end
@@ -36,6 +36,10 @@ using BEPS, Test
     @test replay(; reuse=true, kstep=600.0, SolveSM_fn=SolveSM_Bonan) ==
           replay(; reuse=false, kstep=600.0, SolveSM_fn=SolveSM_Bonan)
 
+    # 地表能量平衡传给土壤的热通量 [W m⁻²]，取自清理前的 468595e。
+    @test y[2].G_top ≈ 20.286741325543204 rtol=1e-8  # 降雨
+    @test y[5].G_top ≈ 16.877975589794456 rtol=1e-8  # 回暖
+
     # master c75db72 的逐时参考值。ET 和 GPP 沿用末子步速率换算。
     @test y[1].GPP ≈ 1.660491003836878 rtol=1e-8
     @test y[1].Trans ≈ 0.5252991298275295 rtol=1e-8
@@ -46,6 +50,17 @@ using BEPS, Test
     @test y[6].Qhc_o ≈ -98.91364123390181 rtol=1e-8
     @test y[6].θ[1] ≈ 0.39249197512118666 rtol=1e-8
     @test y[6].Tsoil[1] ≈ 13.171476820854036 rtol=1e-8
+  end
+
+  @testset "地表反照率取决于第二层含水量" begin
+    surface = BEPS.SurfaceCache()
+    (; hydraulic, veg) = ps
+    θ = copy(initial.θ_prev)
+    θ[1] = hydraulic.θ_sat[1]
+    θ[2] = 0.0
+    BEPS.ground_albedo!(surface, θ, hydraulic, veg)
+    @test surface.α_v.g ≈ 2 / 3 * veg.α_soil_dry
+    @test surface.α_n.g ≈ 4 / 3 * veg.α_soil_dry
   end
 
   @testset "冠层独立求解与子步调用一致" begin

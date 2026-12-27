@@ -32,9 +32,11 @@ function canopy_water!(state, et, leaf, surface, env, kstep)
   (; Tair, RH) = forcing
   (; Tc_new, Gw, LAI, Gw_wet, PAI) = leaf
   (; frac_water, frac_snow, m_water, m_snow) = surface
+
   et.Trans_o, et.Trans_u = transpiration_jl(Tc_new, Tair, RH, Gw, LAI; met)
   et.Eil_o, et.Eil_u, et.EiS_o, et.EiS_u = evaporation_canopy_jl(
     Tc_new, Tair, RH, Gw_wet, PAI, frac_water, frac_snow; met)
+
   rainfall_stage2_jl(et.Eil_o, et.Eil_u, m_water; kstep)
   m_water_prev = state.m_water::Layer2{FT}
   m_water_prev .= m_water
@@ -46,15 +48,17 @@ function ground_exchange!(state, et, surface, ps, forcing, canopy, kstep)
   (; Tair, RH) = forcing
   (; Rn_g, Gheat_g, Tc_u) = canopy
   (; frac_snow, m_snow, ρ_snow) = surface
-  (; Tsnow_p, Tsnow_c, z_water, z_snow) = state
+  (; Tsnow_p, Tsnow_c) = state
+
+  # 用上一步的地表温度计算蒸发，再用更新后的水深和雪深求解本步能量平衡。
   et.Evap_soil, et.Evap_SW, et.Evap_SS, state.z_water, state.z_snow =
     evaporation_soil_jl(Tair, Tsnow_p.T_surf, RH, Rn_g, Gheat_g,
-      frac_snow, z_water, z_snow, ρ_w * z_water, m_snow,
+      frac_snow, state.z_water, state.z_snow, ρ_w * state.z_water, m_snow,
       ρ_snow[], state.θ_prev[1], ps.hydraulic.θ_sat[1]; kstep)
-  state.G[1] = surface_temperature!(state, ps, Tsnow_p, Tsnow_c,
+
+  return surface_temperature!(state, ps, Tsnow_p, Tsnow_c,
     Rn_g, Tc_u, Tair, RH, state.z_snow, state.z_water,
     ρ_snow[], frac_snow.g, Gheat_g, et.Evap_soil, et.Evap_SW, et.Evap_SS; kstep)
-  return nothing
 end
 
 function melt_snow!(state, surface, Tair, kstep)

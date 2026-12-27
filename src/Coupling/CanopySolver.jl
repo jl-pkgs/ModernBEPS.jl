@@ -1,9 +1,11 @@
 # 地面净辐射 [W m⁻²]、传热导度 [m s⁻¹]、下层冠温 [°C] 和总净辐射 [W m⁻²]。
 function canopy_exchange!(leaf, surface, env, H_canopy_o, f_soilwater; atol, maxn)
   (; A_snow, Tc) = surface
-  perc_snow_o = A_snow.o / env.geo.lai_o / 2
-  perc_snow_u = A_snow.u / env.geo.lai_u / 2
+  (; lai_o, lai_u) = env.geo
+  perc_snow_o = A_snow.o / lai_o / 2
+  perc_snow_u = A_snow.u / lai_u / 2
   Tc.g = env.forcing.Tair
+
   radiation = _prepare_canopy!(leaf, env, surface, perc_snow_o, perc_snow_u)
   Rn_o, Rn_u, Rn_g, ra_g, _ = _iterate_canopy!(leaf, env, surface, radiation,
     H_canopy_o, f_soilwater; atol, maxn)
@@ -41,7 +43,7 @@ function _canopy_constants!(leaf, forcing, geo)
   return nothing
 end
 
-# 含水和覆雪比例随子步变化，短波辐射每个子步计算一次。
+# 覆雪和地表反照率随子步变化，短波辐射在叶温迭代前更新一次。
 function _prepare_canopy!(leaf, env, surface, perc_snow_o, perc_snow_u)
   (; forcing, geo, CosZs) = env
   (; PAI, Ci_old, Gs_old, Gs_new, Ac, Ci_new, Cs_new, Cs_old) = leaf
@@ -91,17 +93,15 @@ end
 end
 
 @inline function _canopy_longwave!(leaf, Tc, env, radiation)
-  (; forcing, geo) = env
   (; Tc_old, PAI, Rns, Rnl, Rn) = leaf
-  (; Tair, RH, Rln_in) = forcing
-  (; lai_o, lai_u, pai_o, pai_u, Ω) = geo
+  (; pai_o, pai_u) = env.geo
   (; PAI_o_sum, PAI_u_sum, Rns_o, Rns_u, Rns_g) = radiation
 
   # 按植物面积加权求上下层温度 [°C]，地面温度由调用方给定。
   Tc.o = (Tc_old.o_sunlit * PAI.o_sunlit + Tc_old.o_shaded * PAI.o_shaded) / PAI_o_sum
   Tc.u = (Tc_old.u_sunlit * PAI.u_sunlit + Tc_old.u_shaded * PAI.u_shaded) / PAI_u_sum
-  return netRadiation_LW!(Tc, lai_o, lai_u, pai_o, pai_u, PAI, Ω, Tair, RH,
-    Rln_in, Rns_o, Rns_u, Rns_g, Rns, Rnl, Rn; sky=env.sky)
+  return netRadiation_LW!(Tc, env.sky, pai_o, pai_u, PAI,
+    Rns_o, Rns_u, Rns_g, Rns, Rnl, Rn)
 end
 
 @inline function _leaf_gas_exchange!(leaf, env, aero, f_soilwater, is_daytime)

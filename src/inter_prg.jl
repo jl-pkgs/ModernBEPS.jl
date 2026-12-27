@@ -19,37 +19,42 @@ function inter_prg_jl(jday::Int, hour::Int, lon::T, lat::T, lai::T, Ω::T,
   isfinite(kstep) && kstep > 0 || throw(ArgumentError("kstep 必须是有限正数 [s]"))
   nsub = round(Int, step / kstep)
   nsub > 0 || throw(ArgumentError("每小时至少需要一个子步，当前 kstep = $kstep s"))
+
   env = prepare_hour!(leaf, surface, state, forcing, ps.veg, jday, hour, lon, lat, lai, Ω)
   T_bottom = fix_Ta_annual ? Ta_annual : forcing.Tair  # [°C]
-  opts = (; kstep, atol, maxn, fix_snowpack, fix_Tsoil, fix_sm, T_bottom, SolveSM_fn)
+  et.Qhc_o = state.Qhc_o  # 首个子步沿用上一小时末的上层冠层感热 [W m⁻²]
 
-  et.Qhc_o = state.Qhc_o
   for k in 1:nsub
     k > 1 && (state.Tsnow_p .= state.Tsnow_c)
-    flux.Net_Rad = advance_substep!(state, et, leaf, surface, ps, env, opts)
+    flux.Net_Rad = advance_substep!(state, et, leaf, surface, ps, env, kstep;
+      atol, maxn, fix_snowpack, T_bottom, fix_Tsoil, fix_sm, SolveSM_fn)
   end
   finish_hour!(flux, et, state, leaf.GPP, surface, forcing.Tair)
 end
 
-function advance_substep!(state, et, leaf, surface, ps, env, opts)
-  (; forcing) = env
-  (; kstep, atol, maxn, fix_snowpack, fix_Tsoil, fix_sm, T_bottom, SolveSM_fn) = opts
+# 按求解器类型 F 编译，避免每个子步转发 SolveSM_fn 时分配内存。
+function advance_substep!(state, et, leaf, surface, ps, env, kstep;
+  atol, maxn, fix_snowpack, T_bottom, fix_Tsoil, fix_sm, SolveSM_fn::F) where {F}
+  (; forcing, met) = env
+  (; Tair, RH) = forcing
 
-  # 冠层截留雨雪，穿透雨留给本步的土壤入渗。
+  # 穿透雨 [m s⁻¹] 在本子步参与入渗。
   state.r_rain_g = intercept_precipitation!(state, surface, env, kstep, fix_snowpack)
   ground_albedo!(surface, state.θ_prev, ps.hydraulic, ps.veg)
   soil_water_factor_v2(state, ps)
   f_soilwater = min(state.f_soilwater, 1.0)
 
-  # 上一步的感热启动叶温迭代，冠层下方的辐射和导度驱动地表交换。
   canopy = canopy_exchange!(leaf, surface, env, et.Qhc_o, f_soilwater; atol, maxn)
   canopy_water!(state, et, leaf, surface, env, kstep)
-  ground_exchange!(state, et, surface, ps, forcing, canopy, kstep)
-  melt_snow!(state, surface, forcing.Tair, kstep)
-  et.Qhc_o, et.Qhc_u, et.Qhg = sensible_heat_jl(leaf.Tc_new, state.Tsnow_c.T_surf,
-    forcing.Tair, forcing.RH, leaf.Gh, canopy.Gheat_g, leaf.PAI; met=env.met)
 
-  # 地表热通量、根系吸水和土壤蒸发已确定，更新土壤剖面。
+  # 地表能量平衡给出土壤热传导的上边界通量 [W m⁻²]。
+  state.G[1] = ground_exchange!(state, et, surface, ps, forcing, canopy, kstep)
+  melt_snow!(state, surface, Tair, kstep)
+
+  # 下一子步的叶温迭代使用限幅后的上层感热 et.Qhc_o。
+  et.Qhc_o, et.Qhc_u, et.Qhg = sensible_heat_jl(leaf.Tc_new, state.Tsnow_c.T_surf,
+    Tair, RH, leaf.Gh, canopy.Gheat_g, leaf.PAI; met)
+
   UpdateHeatFlux(state, T_bottom, kstep; fix_Tsoil)
   Root_Water_Uptake(state, et.Trans_o, et.Trans_u, et.Evap_soil)
   UpdateSoilMoisture(state, ps, kstep; fix_sm, SolveSM_fn)
