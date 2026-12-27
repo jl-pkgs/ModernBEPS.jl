@@ -71,4 +71,27 @@ state0, _ = setup(ps; Ta, Tsoil=2.2, θ0=0.4115, z_snow=0.0)
     @test state0.θ == θ_before
   end
 
+  @testset "指定土壤水分时水势和水分胁迫逐时响应" begin
+    model = ParamBEPS(25, 4)
+    state, _ = setup(model; Ta=25.0, Tsoil=25.0, θ0=0.40)
+    state.ψ .= -123.0  # 模拟已有水势的重启状态 [cm]
+    met = MetSeries(; ntime=3)
+    for i in 1:3
+      met[i] = Met(Rs=650.0, Rln_in=370.0, Tair=25.0, RH=50.0, Uz=2.0)
+    end
+    times = DateTime(2010, 6, 21, 3):Hour(1):DateTime(2010, 6, 21, 5)
+    SM_obs = repeat([0.40 0.13 0.40], model.N, 1)
+    SM_obs[end, 2] = 0.15
+    _, _, s, _ = simulate(met, [3.0], times; ps=model, state, SM_obs,
+      lon=120.0, lat=30.0, VARS_STATE=[:θ, :ψ, :f_soilwater])
+
+    (; θ_sat, ψ_sat, b) = model.hydraulic
+    ψ = ψ_sat .* (SM_obs ./ θ_sat) .^ (-b)  # Campbell [cm]
+    @test s.vectors.θ == SM_obs'
+    @test s.vectors.ψ ≈ ψ'
+    stress = s.scalars.f_soilwater
+    @test stress[1] > stress[2] < stress[3]
+    @test all(==(-123.0), state.ψ)
+  end
+
 end

@@ -9,6 +9,7 @@ include("test-photosynthesis_standalone.jl")
 
 include("test-beps_modern.jl")
 include("test-soilwater.jl")
+include("test-chinaflux-sm.jl")
 
 include("test-ModelParams.jl")
 include("test-utilize.jl")
