@@ -38,6 +38,7 @@ function simulate(forcing::MetSeries, lai::Vector, dates::AbstractVector;
   mid_flux = Flux()
   mid_ET = ETFlux()
   cache = LeafCache()
+  surface = SurfaceCache()
 
   ntime = forcing.ntime
   fluxes = FluxSeries(; ntime)
@@ -75,7 +76,7 @@ function simulate(forcing::MetSeries, lai::Vector, dates::AbstractVector;
     _lai = lai[k]
 
     inter_prg_jl(jday, hour, lon, lat, _lai, clumping,
-      met, ps, state, mid_flux, mid_ET, cache; kstep,
+      met, ps, state, mid_flux, mid_ET, cache; surface, kstep,
       fix_snowpack, fix_annual_Ta, Ta_annual, fix_sm, fix_Tsoil, SolveSM_fn)
 
     fluxes[i] = mid_flux
