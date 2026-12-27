@@ -41,71 +41,7 @@ function load_cmfd_initial!(model, SITE)
   true
 end
 
-function sm_layer_indices(model, depths_SM)
-  centers = cumsum(model.dz) .- model.dz ./ 2
-  sort!(unique([argmin(abs.(centers .- d)) for d in depths_SM]))
-end
-
-function sm_paths(model, depths_SM)
-  layers = sm_layer_indices(model, depths_SM)
-  theta_paths = [[:hydraulic, :profile, :θ_sat, i] for i in layers]
-  [theta_paths; [
-    [:hydraulic, :profile, :ψ_sat, 1],
-    [:hydraulic, :profile, :b, 1],
-    [:hydraulic, :kv, :kv, 1],
-    [:hydraulic, :kv, :f, 1],
-  ]]
-end
-
-function fit_kvexp(dz, K_sat)
-  z = 100 .* (cumsum(dz) .- dz ./ 2)
-  y = log.(max.(K_sat, eps(eltype(K_sat))))
-  zbar, ybar = mean(z), mean(y)
-  slope = sum((z .- zbar) .* (y .- ybar)) / sum((z .- zbar) .^ 2)
-  f = clamp(-slope, 0.0, 0.1)
-  kv = clamp(exp(ybar + f * zbar), 0.002, 100.0)
-  kv, f
-end
-
-function with_kvexp(model::ParamBEPS{FT,N}) where {FT,N}
-  kv0, f0 = fit_kvexp(model.dz, model.hydraulic.K_sat)
-  kv = KvExpLayers{FT,N}(; kv=fill(FT(kv0), N), f=fill(FT(f0), N))
-  hydraulic = HydraulicProfile{FT,N}(deepcopy(model.hydraulic.profile), kv, FT.(100 .* model.dz))
-  hydraulic.profile.K_sat .= kv0 .* exp.(-f0 .* (cumsum(hydraulic.dz_cm) .- hydraulic.dz_cm ./ 2))
-  ParamBEPS{FT,N}(hydraulic, deepcopy(model.thermal);
-    dz=copy(model.dz), r_drainage=model.r_drainage, ψ_min=model.ψ_min,
-    alpha=model.alpha, veg=deepcopy(model.veg))
-end
-
-function sync_sm_profile!(model)
-  n = model.N
-  model.hydraulic.profile.ψ_sat[2:n] .= model.hydraulic.profile.ψ_sat[1]
-  model.hydraulic.profile.b[2:n] .= model.hydraulic.profile.b[1]
-  model.hydraulic.kv.kv[2:n] .= model.hydraulic.kv.kv[1]
-  model.hydraulic.kv.f[2:n] .= model.hydraulic.kv.f[1]
-  z = cumsum(model.hydraulic.dz_cm) .- model.hydraulic.dz_cm ./ 2
-  model.hydraulic.profile.K_sat .= model.hydraulic.kv.kv[1] .* exp.(-model.hydraulic.kv.f[1] .* z)
-  nothing
-end
-
-function eval_sm(theta::Vector{FT}, model::ParamBEPS{FT}, forcing::MetSeries{FT},
-  lai::Vector{FT}, dates_UTC::Vector{DateTime}; paths, lon::FT, lat::FT,
-  depths_SM::Vector{FT}, depths_TS::Vector{FT}, FluxDay::DataFrame,
-  SolveSM_fn=SolveSM_BEPS, ignored...) where {FT<:AbstractFloat}
-
-  params = parameters(model; paths)
-  theta_prev = params.value
-  BEPS.update!(model, paths, theta)
-  sync_sm_profile!(model)
-  state = InitState0(model, forcing)
-  df_fluxes, _, states, _ = simulate(forcing, lai, dates_UTC;
-    ps=model, state, lon, lat, SolveSM_fn)
-  gof, data_sim, data_obs = BEPS_GOF(df_fluxes, states, dates_UTC .+ Hour(8), FluxDay;
-    depths_SM, depths_TS)
-  BEPS.update!(model, paths, theta_prev)
-  sync_sm_profile!(model)
-  gof, data_sim, data_obs
-end
+include("sm_calibration.jl")
 
 function loss_sm(theta::Vector{FT}, model::ParamBEPS{FT},
   forcing::MetSeries{FT}, lai::Vector{FT}, dates_UTC::Vector{DateTime};
@@ -261,13 +197,7 @@ function RunModel(SITE; maxn=1000, outdir="Project_ChinaFlux/OUTPUT/ALL/Bonan/NS
   load_cmfd_initial!(model, SITE) || @warn "CMFD 初值缺失，使用默认参数作为 SM 初值" SITE
   isempty(depths_SM) && return
 
-  state = InitState0(model, forcing)
-  @time df_fluxes, df_ET, states, caches = simulate(forcing, lai, dates_UTC;
-    ps=model, state, lon, lat, SolveSM_fn)
-  @time gof, data_sim, data_obs = BEPS_GOF(df_fluxes, states, dates_local, FluxALL;
-    depths_SM, depths_TS)
-
-  ## 3. 仅优化 SM 关键水力参数：观测土层 θ_sat + kv
+  ## 3. 初始评估与率定使用相同的水力剖面和初始化流程。
   paths = sm_paths(model, depths_SM)
   isempty(paths) && return
   opts = DataFrame(parameters(model; paths))
@@ -275,6 +205,7 @@ function RunModel(SITE; maxn=1000, outdir="Project_ChinaFlux/OUTPUT/ALL/Bonan/NS
   kw_loss = (; lon, lat, depths_SM, depths_TS, FluxDay=FluxALL,
     goal, goal_multiplier, sm_goal, SolveSM_fn)
 
+  @time gof, _, _ = eval_sm(opts.value, model, forcing, lai, dates_UTC; paths, kw_loss...)
   @time theta_opt = optim_sm_only(model, forcing, lai, dates_UTC; paths, maxn, kw_loss...)
   opts.theta_opt = theta_opt
   gof_opt, data_sim, data_obs = eval_sm(theta_opt, model, forcing, lai, dates_UTC; paths, kw_loss...)

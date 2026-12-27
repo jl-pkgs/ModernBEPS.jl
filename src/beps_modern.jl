@@ -11,8 +11,8 @@ Run BEPS simulation using the modern `ParamBEPS + StateBEPS` API.
 - `state`       : `StateBEPS` initial state (copied internally, external value unchanged)
 - `lon`, `lat`  : longitude and latitude [°]
 - `clumping`    : canopy clumping index (default 0.85)
-- `SM_obs`      : observed soil moisture [m³/m³], `nlayer × ntime` matrix; when provided,
-                  `UpdateSoilMoisture` is skipped and each hourly θ is prescribed from data
+- `SM_obs`      : hourly soil moisture [m³/m³], `nlayer × ntime` matrix. Prescribing θ
+                  updates pressure head ψ [cm] and skips the soil water solver.
 - `TS_obs`   : observed soil temperature [°C], `nlayer × ntime` matrix; when provided,
                   `UpdateHeatFlux` skips Tsoil update, ice_ratio still updated from obs temps
 - `VARS_STATE` : state variables to save (default `DEFAULT_STATE_EXPORT`)
@@ -62,8 +62,10 @@ function simulate(forcing::MetSeries, lai::Vector, dates::AbstractVector;
     hour = hours[i]
 
     if fix_sm
-      state.θ_prev .= state.θ
-      state.θ[1:5] .= @view SM_obs[:, i]
+      state.θ_prev .= state.θ  # 冻融更新需保留上一步的含水量
+      state.θ[1:ps.N] .= @view SM_obs[:, i]
+      # 指定含水量时跳过土壤水求解器，需在冠层计算前同步水势 [cm]。
+      ModelParams.cal_ψ!(state.ψ, ps.hydraulic, state.θ; N=ps.N)
     end
     if fix_Tsoil
       state.Tsoil_p .= state.Tsoil_c
