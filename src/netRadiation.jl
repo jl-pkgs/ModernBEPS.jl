@@ -26,7 +26,7 @@ function netRadiation_jl(Rs_global::FT, CosZs::FT,
 end
 
 
-# 短波辐射计算（迭代过程中不随温度变化，每小时只需在迭代前调用一次）
+# 短波辐射在同一子步的叶温迭代中保持不变。
 function netRadiation_SW!(Rs_global::FT, CosZs::FT,
   lai_o::FT, lai_u::FT, lai_os::FT, lai_us::FT,
   lai::Leaf,
@@ -133,47 +133,47 @@ function netRadiation_SW!(Rs_global::FT, CosZs::FT,
 end
 
 
-# 长波辐射更新（每次迭代调用，因冠层温度 T 随迭代变化）
+# 独立调用时可直接传入气象量和叶面积指数。
 function netRadiation_LW!(T::Layer3{FT},
   lai_o::FT, lai_u::FT, lai_os::FT, lai_us::FT,
   lai::Leaf,
   Ω::FT, Tair::FT, RH::FT, Rln_in::FT,
   Rns_o::FT, Rns_u::FT, Rns_g::FT,
-  Rns_Leaf::Leaf, Rnl_Leaf::Leaf, Rn_Leaf::Leaf) where {FT<:Real}
+  Rns_Leaf::Leaf, Rnl_Leaf::Leaf, Rn_Leaf::Leaf;
+  sky=_longwave_forcing(Tair, RH, lai_o, lai_u, Ω, Rln_in)) where {FT<:Real}
 
-  Rnl_o, Rnl_u, Rnl_g = cal_Rln_Longwave(Tair, RH, T, lai_o, lai_u, Ω, Rln_in)
+  return netRadiation_LW!(T, sky, lai_os, lai_us, lai,
+    Rns_o, Rns_u, Rns_g, Rns_Leaf, Rnl_Leaf, Rn_Leaf)
+end
 
-  # 计算植被和地面的总净辐射
-  Rn_o = Rns_o + Rnl_o
-  Rn_u = Rns_u + Rnl_u
-  Rn_g = Rns_g + Rnl_g
+# 叶温迭代复用本小时的漫射透过率和大气下行长波。
+function netRadiation_LW!(T::Layer3, sky, pai_o, pai_u, PAI::Leaf,
+  Rns_o, Rns_u, Rns_g, Rns::Leaf, Rnl::Leaf, Rn::Leaf)
+  Rnl_o, Rnl_u, Rnl_g = cal_Rln_Longwave(T, sky)
 
-  # overstorey sunlit leaves
-  Rnl_Leaf.o_sunlit = lai.o_sunlit > 0.0 ? Rnl_o / lai_os : Rnl_o
-  # overstorey shaded leaf
-  Rnl_Leaf.o_shaded = lai.o_shaded > 0.0 ? Rnl_o / lai_os : Rnl_o
-  # understorey sunlit leaf
-  Rnl_Leaf.u_sunlit = lai.u_sunlit > 0.0 ? Rnl_u / lai_us : Rnl_u
-  Rnl_Leaf.u_shaded = lai.u_shaded > 0.0 ? Rnl_u / lai_us : Rnl_u
+  # 按含茎的植物面积指数折算叶片净长波 [W m⁻²]，参见 Chen (2012)。
+  # 某类叶片面积为零时，沿用该层净长波。
+  Rnl.o_sunlit = PAI.o_sunlit > 0.0 ? Rnl_o / pai_o : Rnl_o
+  Rnl.o_shaded = PAI.o_shaded > 0.0 ? Rnl_o / pai_o : Rnl_o
+  Rnl.u_sunlit = PAI.u_sunlit > 0.0 ? Rnl_u / pai_u : Rnl_u
+  Rnl.u_shaded = PAI.u_shaded > 0.0 ? Rnl_u / pai_u : Rnl_u
 
-  Rn_Leaf.o_sunlit = Rns_Leaf.o_sunlit + Rnl_Leaf.o_sunlit
-  Rn_Leaf.o_shaded = Rns_Leaf.o_shaded + Rnl_Leaf.o_shaded
-  Rn_Leaf.u_sunlit = Rns_Leaf.u_sunlit + Rnl_Leaf.u_sunlit
-  Rn_Leaf.u_shaded = Rns_Leaf.u_shaded + Rnl_Leaf.u_shaded
-
-  # 叶片尺度的净辐射更新方式
-  # 参考Chen 2012年的聚集指数论文
-  Rn_o, Rn_u, Rn_g
+  Rn .= Rns .+ Rnl
+  return Rns_o + Rnl_o, Rns_u + Rnl_u, Rns_g + Rnl_g
 end
 
 
 function cal_Rln_Longwave(Tair::FT, RH::FT, T::Layer3{FT},
   lai_o::FT, lai_u::FT, Ω::FT, Rln_in::FT) where {FT<:Real}
 
-  # indicators to describe leaf distribution angles in canopy. slightly related with LAI
-  cosQ_o::FT = 0.537 + 0.025 * lai_o  # Luo2018, A10, a representative zenith angle for diffuse radiation transmission
-  cosQ_u::FT = 0.537 + 0.025 * lai_u
+  sky = _longwave_forcing(Tair, RH, lai_o, lai_u, Ω, Rln_in)
+  return cal_Rln_Longwave(T, sky)
+end
 
+# 漫射透过率和大气下行长波 [W m⁻²] 在本小时内保持不变。
+function _longwave_forcing(Tair::FT, RH, lai_o, lai_u, Ω, Rln_in) where {FT<:Real}
+  cosQ_o::FT = 0.537 + 0.025 * lai_o
+  cosQ_u::FT = 0.537 + 0.025 * lai_u
   τ_o_df::FT = exp(-0.5 * Ω * lai_o / cosQ_o)
   τ_u_df::FT = exp(-0.5 * Ω * lai_u / cosQ_u)
 
@@ -182,12 +182,17 @@ function cal_Rln_Longwave(Tair::FT, RH::FT, T::Layer3{FT},
   ϵ_air = 1.0 - exp(-(pow(ea * 10.0, (Tair + 273.15) / 1200.0)))
   ϵ_air = clamp(ϵ_air, 0.7, 1.0)
 
+  Rl_air = isfinite(Rln_in) ? Rln_in : cal_Rln(ϵ_air, Tair)
+  return (; τ_o_df, τ_u_df, Rl_air)
+end
+
+function cal_Rln_Longwave(T::Layer3, sky)
+  (; τ_o_df, τ_u_df, Rl_air) = sky
   ϵ_o = 0.98
   ϵ_u = 0.98
   ϵ_g = 0.96
 
   # 计算植被和地面的净长波辐射
-  Rl_air = isfinite(Rln_in) ? Rln_in : cal_Rln(ϵ_air, Tair)
   Rl_o = cal_Rln(ϵ_o, T.o)
   Rl_u = cal_Rln(ϵ_u, T.u)
   Rl_g = cal_Rln(ϵ_g, T.g)

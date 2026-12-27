@@ -24,7 +24,7 @@ function UpdateHeatFlux(st::S, Tair_annual_mean::Float64, period_in_seconds::Flo
   end
 
   Update_ice_ratio(st)       # 冻融状态依赖观测温度，始终更新
-  Tsoil_p[1:n] .= Tsoil_c[1:n]
+  @views Tsoil_p[1:n] .= Tsoil_c[1:n]
 end
 
 

@@ -22,6 +22,7 @@ function beps_main(forcing::MetSeries, lai::Vector, dates;
   mid_flux = Flux()
   mid_ET = ETFlux()
   cache = LeafCache()
+  surface = SurfaceCache()
 
   fluxes = FluxSeries(; ntime)
   fluxes_ET = ETSeries(; ntime)
@@ -57,7 +58,7 @@ function beps_main(forcing::MetSeries, lai::Vector, dates;
     # /***** start simulation modules *****/
     if version == "julia"
       inter_prg_jl(jday, hour, lon, lat, _lai, clumping,
-        met, params, state, mid_flux, mid_ET, cache; fix_Ta_annual, fix_snowpack, Ta_annual)
+        met, params, state, mid_flux, mid_ET, cache; surface, fix_Ta_annual, fix_snowpack, Ta_annual)
       save_state!(states, state, i, SF, VF)
     elseif version == "c"
       inter_prg_c(jday, hour, lon, lat, _lai, clumping,

@@ -22,6 +22,7 @@ include("OUTPUT.jl")
 include("PhotoConsts.jl")
 include("AeroConsts.jl")
 include("LeafCache.jl")
+include("SurfaceCache.jl")
 include("setup.jl")
 include("StateSeries.jl")
 
