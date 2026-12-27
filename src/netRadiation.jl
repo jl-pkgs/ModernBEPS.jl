@@ -26,6 +26,23 @@ function netRadiation_jl(Rs_global::FT, CosZs::FT,
 end
 
 
+function _split_solar!(Ra, Rs_global::FT, CosZs::FT) where {FT}
+  # separate global solar radiation into direct and diffuse one
+  # solar zenith angle small, all diffuse radiation
+  ratio_cloud = (CosZs < 0.001) ? 0.0 : Rs_global / (1367 * CosZs)  # Luo2018, A4
+
+  if (ratio_cloud > 0.8)
+    Ra.Rs_df = 0.13 * Rs_global  # Luo2018, A2
+  else
+    Ra.Rs_df = (0.943 + 0.734 * ratio_cloud - 4.9 * pow((ratio_cloud), 2) +
+             1.796 * pow((ratio_cloud), 3) + 2.058 * pow((ratio_cloud), 4)) * Rs_global  # Luo2018, A2
+  end
+
+  Ra.Rs_df = clamp(Ra.Rs_df, 0.0, Rs_global)
+  Ra.Rs_dir = Rs_global - Ra.Rs_df  # Luo2018, A3
+  return nothing
+end
+
 # 短波辐射在同一子步的叶温迭代中保持不变。
 function netRadiation_SW!(Rs_global::FT, CosZs::FT,
   lai_o::FT, lai_u::FT, lai_os::FT, lai_us::FT,
@@ -49,19 +66,7 @@ function netRadiation_SW!(Rs_global::FT, CosZs::FT,
   α_n_gs::FT = α_n.g * (1.0 - perc_snow_g) + α_snow_n * perc_snow_g
   α_g::FT = 0.5 * (α_v_gs + α_n_gs)
 
-  # separate global solar radiation into direct and diffuse one
-  # solar zenith angle small, all diffuse radiation
-  ratio_cloud = (CosZs < 0.001) ? 0.0 : Rs_global / (1367 * CosZs)  # Luo2018, A4
-
-  if (ratio_cloud > 0.8)
-    Ra.Rs_df = 0.13 * Rs_global  # Luo2018, A2
-  else
-    Ra.Rs_df = (0.943 + 0.734 * ratio_cloud - 4.9 * pow((ratio_cloud), 2) +
-             1.796 * pow((ratio_cloud), 3) + 2.058 * pow((ratio_cloud), 4)) * Rs_global  # Luo2018, A2
-  end
-
-  Ra.Rs_df = clamp(Ra.Rs_df, 0.0, Rs_global)
-  Ra.Rs_dir = Rs_global - Ra.Rs_df  # Luo2018, A3
+  _split_solar!(Ra, Rs_global, CosZs)
 
   # fraction at each layer of canopy, direct and diffuse. use Leaf only lai here
   τ_o_dir::FT = exp(-0.5 * Ω * lai_o / CosZs)

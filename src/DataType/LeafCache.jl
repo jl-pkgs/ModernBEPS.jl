@@ -6,6 +6,8 @@ export ALL_VARS_CACHE
   pc::PhotoConsts{Float64} = PhotoConsts(10.0 + 273.15) # 默认10°, 计算光合常量
   ac::AeroConsts{Float64} = AeroConsts()
   Ra::Radiation = Radiation()
+  canopy_converged::Bool = false  # 上一次子步的叶温与导度联合迭代是否收敛
+  Rn_g::Float64 = 0.0            # 同次辐射求解的地面净辐射 [W m⁻²]
   # Cc_new::Leaf = Leaf(init)
   Cs_old::Leaf = Leaf(init)
   Cs_new::Leaf = Leaf(init)

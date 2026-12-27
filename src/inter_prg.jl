@@ -1,3 +1,4 @@
+include("Coupling/CanopyRadiation.jl")
 include("Coupling/CanopySolver.jl")
 include("Coupling/SurfaceExchange.jl")
 
@@ -7,8 +8,14 @@ include("Coupling/SurfaceExchange.jl")
 推进 BEPS 一小时。气象、几何和光合参数每小时准备一次。
 子步数按 `round(Int, 3600 / kstep)` 计算，建议选用能整除 3600 s 的步长。
 连续调用时可复用同一站点的 `surface::SurfaceCache`。
+`canopy_energy=:legacy` 沿用原方案，`:conservative` 使用守恒辐射与叶温求解。
 """
-function inter_prg_jl(jday::Int, hour::Int, lon::T, lat::T, lai::T, Ω::T,
+@inline function inter_prg_jl(args...; canopy_energy::Symbol=:legacy, kw...)
+  _inter_prg_jl(_energy_mode(canopy_energy), args...; kw...)
+end
+
+# 每小时分派一次，子步内的几何参数与求解方式保持类型稳定。
+function _inter_prg_jl(mode::Val, jday::Int, hour::Int, lon::T, lat::T, lai::T, Ω::T,
   forcing::Met, ps::ParamBEPS{T}, state::StateBEPS,
   flux::Flux, et::ETFlux, leaf::LeafCache;
   kstep::Float64=360.0, atol::Float64=0.02, maxn::Int=10,
@@ -20,7 +27,7 @@ function inter_prg_jl(jday::Int, hour::Int, lon::T, lat::T, lai::T, Ω::T,
   nsub = round(Int, step / kstep)
   nsub > 0 || throw(ArgumentError("每小时至少需要一个子步，当前 kstep = $kstep s"))
 
-  env = prepare_hour!(leaf, surface, state, forcing, ps.veg, jday, hour, lon, lat, lai, Ω)
+  env = prepare_hour!(leaf, surface, state, forcing, ps.veg, jday, hour, lon, lat, lai, Ω, mode)
   T_bottom = fix_Ta_annual ? Ta_annual : forcing.Tair  # [°C]
   et.Qhc_o = state.Qhc_o  # 首个子步沿用上一小时末的上层冠层感热 [W m⁻²]
 
@@ -41,19 +48,19 @@ function advance_substep!(state, et, leaf, surface, ps, env, kstep;
   # 穿透雨 [m s⁻¹] 在本子步参与入渗。
   state.r_rain_g = intercept_precipitation!(state, surface, env, kstep, fix_snowpack)
   ground_albedo!(surface, state.θ_prev, ps.hydraulic, ps.veg)
-  soil_water_factor_v2(state, ps)
+  soil_water_factor_v2(state, ps; Tsoil=fix_Tsoil ? state.Tsoil_c : state.Tsoil_p)
   f_soilwater = min(state.f_soilwater, 1.0)
 
   canopy = canopy_exchange!(leaf, surface, env, et.Qhc_o, f_soilwater; atol, maxn)
   canopy_water!(state, et, leaf, surface, env, kstep)
 
   # 地表能量平衡给出土壤热传导的上边界通量 [W m⁻²]。
-  state.G[1] = ground_exchange!(state, et, surface, ps, forcing, canopy, kstep)
+  state.G[1] = ground_exchange!(state, et, surface, ps, forcing, canopy, kstep; fix_Tsoil)
   melt_snow!(state, surface, Tair, kstep)
 
-  # 下一子步的叶温迭代使用限幅后的上层感热 et.Qhc_o。
+  # 上层感热反馈到下一子步。只有原方案对输出感热额外限幅。
   et.Qhc_o, et.Qhc_u, et.Qhg = sensible_heat_jl(leaf.Tc_new, state.Tsnow_c.T_surf,
-    Tair, RH, leaf.Gh, canopy.Gheat_g, leaf.PAI; met)
+    Tair, RH, leaf.Gh, canopy.Gheat_g, leaf.PAI; met, limit=isnothing(env.geometry))
 
   UpdateHeatFlux(state, T_bottom, kstep; fix_Tsoil)
   Root_Water_Uptake(state, et.Trans_o, et.Trans_u, et.Evap_soil)
@@ -61,14 +68,21 @@ function advance_substep!(state, et, leaf, surface, ps, env, kstep;
   return canopy.Net_Rad
 end
 
-function prepare_hour!(leaf, surface, state, forcing, veg, jday, hour, lon, lat, lai, Ω)
+function prepare_hour!(leaf, surface, state, forcing, veg, jday, hour, lon, lat, lai, Ω,
+  ::Val{mode}=Val(:legacy)) where {mode}
   (; Tair, RH, Rs) = forcing
   (; z_canopy_o, z_canopy_u, z_wind, g0_w, g1_w, VCmax25, N_leaf, slope_Vc) = veg
   CosZs = s_coszs(jday, hour, lat, lon)
   Vcmax_sunlit, Vcmax_shaded = VCmax(lai, Ω, CosZs, VCmax25, N_leaf, slope_Vc)
-  lai_o, lai_u, stem_o, stem_u = lai2!(veg, Ω, CosZs, lai, leaf.LAI, leaf.PAI)
+  lai_o, lai_u, stem_o, stem_u = _canopy_areas(veg, lai)
+  if mode == :legacy
+    lai2!(Ω, CosZs, stem_o, stem_u, lai_o, lai_u, leaf.LAI, leaf.PAI)
+  elseif !veg.has_understory
+    lai_u, stem_u = 0.0, 0.0
+  end
   geo = (; z_canopy_o, z_canopy_u, z_wind, Ω, lai_o, lai_u,
     pai_o=lai_o + stem_o, pai_u=lai_u + stem_u)
+  geometry = mode == :conservative ? _canopy_geometry!(leaf, geo, CosZs) : nothing
   biophys = (; g0_w, g1_w, Vcmax_sunlit, Vcmax_shaded)
   met = meteo_pack_jl(Tair, RH)
   sky = _longwave_forcing(Tair, RH, lai_o, lai_u, Ω, forcing.Rln_in)
@@ -83,7 +97,7 @@ function prepare_hour!(leaf, surface, state, forcing, veg, jday, hour, lon, lat,
   state.z_water < 0.001 && (state.z_water = 0.0)  # [m] 仅在小时开始时处理
   clamp!(state.Tsnow_p, state.Tsnow_c, Tair)
   clamp!(state.Tsnow_c, state.Tsnow_c, Tair)
-  return (; forcing, met, precip, CosZs, geo, biophys, sky)
+  return (; forcing, met, precip, CosZs, geo, biophys, sky, geometry)
 end
 
 # BEPS 用末子步的瞬时速率换算整小时 ET 和 GPP。

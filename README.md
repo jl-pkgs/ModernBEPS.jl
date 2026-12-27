@@ -35,6 +35,9 @@ Boreal Ecosystem Productivity Simulator in Julia
 
 ## Usage
 
+The modern `simulate` API supports an opt-in [canopy energy balance scheme](docs/canopy_energy.md)
+with `canopy_energy=:conservative`. The default is `:legacy` for comparison with the C model.
+
 ```julia
 using BEPS
 d = deserialize("data/p1_meteo")

@@ -8,6 +8,9 @@ include("dev/test-aerodynamic_conductance.jl")
 include("test-photosynthesis_standalone.jl")
 
 include("test-inter_prg.jl")
+include("test-canopy-radiation.jl")
+include("test-canopy-energy.jl")
+include("test-prescribed-temperature.jl")
 include("test-beps_modern.jl")
 include("test-soilwater.jl")
 

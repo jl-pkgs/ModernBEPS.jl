@@ -44,15 +44,17 @@ end
 end
 
 function sensible_heat_jl(T_leaf::Leaf, T_ground::FT, Ta::FT, RH::FT,
-  Gheat::Leaf, Gheat_g::FT, lai::Leaf; met=meteo_pack_jl(Ta, RH))
+  Gheat::Leaf, Gheat_g::FT, lai::Leaf; met=meteo_pack_jl(Ta, RH), limit=true)
   (; ρₐ, cp) = met # cp: specific heat of moist air above canopy
 
   SH = sensible_heat(T_leaf, Ta, ρₐ, cp, Gheat)
   SH_o::FT = SH.o_sunlit * lai.o_sunlit + SH.o_shaded * lai.o_shaded
   SH_u::FT = SH.u_sunlit * lai.u_sunlit + SH.u_shaded * lai.u_shaded
 
-  SH_o = max(-200.0, SH_o)
-  SH_u = max(-200.0, SH_u)
+  if limit
+    SH_o = max(-200.0, SH_o)
+    SH_u = max(-200.0, SH_u)
+  end
   SH_g::FT = (T_ground - Ta) * ρₐ * cp * Gheat_g
 
   SH_o, SH_u, SH_g

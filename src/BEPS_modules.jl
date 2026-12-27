@@ -49,15 +49,19 @@ include("standalone/Photosynthesis/photosynthesis.jl")
 
 # 25: C3 农作物 (C3 Crops)
 # 40: C4 农作物/草地 (C4 Crops/Grass)
-function lai2!(veg::ParamVeg{T}, Ω::T, CosZs::T, lai::T,
-  LAI::Leaf, PAI::Leaf) where {T<:AbstractFloat}
-
+function _canopy_areas(veg, lai)
   lai_o = lai < 0.1 ? 0.1 : lai
   lai_u = !veg.has_understory ? 0.01 : 1.18 * exp(-0.99 * lai_o)
   lai_u > lai_o && (lai_u = 0.01)
 
-  stem_o = veg.LAI_max_o * 0.2 #
+  stem_o = veg.LAI_max_o * 0.2
   stem_u = veg.LAI_max_u * 0.2
+  return lai_o, lai_u, stem_o, stem_u
+end
+
+function lai2!(veg::ParamVeg{T}, Ω::T, CosZs::T, lai::T,
+  LAI::Leaf, PAI::Leaf) where {T<:AbstractFloat}
+  lai_o, lai_u, stem_o, stem_u = _canopy_areas(veg, lai)
   lai2!(Ω, CosZs, stem_o, stem_u, lai_o, lai_u, LAI, PAI)
   lai_o, lai_u, stem_o, stem_u
 end
