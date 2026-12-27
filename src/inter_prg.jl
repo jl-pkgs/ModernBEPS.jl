@@ -48,14 +48,14 @@ function advance_substep!(state, et, leaf, surface, ps, env, kstep;
   # 穿透雨 [m s⁻¹] 在本子步参与入渗。
   state.r_rain_g = intercept_precipitation!(state, surface, env, kstep, fix_snowpack)
   ground_albedo!(surface, state.θ_prev, ps.hydraulic, ps.veg)
-  soil_water_factor_v2(state, ps)
+  soil_water_factor_v2(state, ps; Tsoil=fix_Tsoil ? state.Tsoil_c : state.Tsoil_p)
   f_soilwater = min(state.f_soilwater, 1.0)
 
   canopy = canopy_exchange!(leaf, surface, env, et.Qhc_o, f_soilwater; atol, maxn)
   canopy_water!(state, et, leaf, surface, env, kstep)
 
   # 地表能量平衡给出土壤热传导的上边界通量 [W m⁻²]。
-  state.G[1] = ground_exchange!(state, et, surface, ps, forcing, canopy, kstep)
+  state.G[1] = ground_exchange!(state, et, surface, ps, forcing, canopy, kstep; fix_Tsoil)
   melt_snow!(state, surface, Tair, kstep)
 
   # 上层感热反馈到下一子步。只有原方案对输出感热额外限幅。

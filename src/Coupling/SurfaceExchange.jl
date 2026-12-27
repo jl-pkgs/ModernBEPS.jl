@@ -44,7 +44,7 @@ function canopy_water!(state, et, leaf, surface, env, kstep)
   return nothing
 end
 
-function ground_exchange!(state, et, surface, ps, forcing, canopy, kstep)
+function ground_exchange!(state, et, surface, ps, forcing, canopy, kstep; fix_Tsoil=false)
   (; Tair, RH) = forcing
   (; Rn_g, Gheat_g, Tc_u) = canopy
   (; frac_snow, m_snow, ρ_snow) = surface
@@ -58,7 +58,7 @@ function ground_exchange!(state, et, surface, ps, forcing, canopy, kstep)
 
   return surface_temperature!(state, ps, Tsnow_p, Tsnow_c,
     Rn_g, Tc_u, Tair, RH, state.z_snow, state.z_water,
-    ρ_snow[], frac_snow.g, Gheat_g, et.Evap_soil, et.Evap_SW, et.Evap_SS; kstep)
+    ρ_snow[], frac_snow.g, Gheat_g, et.Evap_soil, et.Evap_SW, et.Evap_SS; kstep, fix_Tsoil)
 end
 
 function melt_snow!(state, surface, Tair, kstep)

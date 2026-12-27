@@ -1,5 +1,5 @@
 # Function to compute soil water stress factor
-function soil_water_factor_v2(st::S, ps::P) where {S<:Union{StateBEPS,Soil},P<:Union{ParamBEPS,Soil}}
+function soil_water_factor_v2(st::S, ps::P; Tsoil=st.Tsoil_p) where {S<:Union{StateBEPS,Soil},P<:Union{ParamBEPS,Soil}}
   (; ψ_min, alpha) = ps
   (; θ_sat, ψ_sat, b) = get_hydraulic(ps)
 
@@ -19,7 +19,7 @@ function soil_water_factor_v2(st::S, ps::P) where {S<:Union{StateBEPS,Soil},P<:U
     # psi_sr in m H2O! He 2017 JGR-B, Eq. 4
     ψ_cm = max(-st.ψ[i], 0.0)
     st.f_stress[i] = ψ_cm > ψ_min ? 1.0 / (1 + ((ψ_cm - ψ_min) / ψ_min)^alpha) : 1.0
-    st.f_temp[i] = st.Tsoil_p[i] > 0.0 ? 1.0 - exp(t1 * st.Tsoil_p[i]^t2) : 0
+    st.f_temp[i] = Tsoil[i] > 0.0 ? 1.0 - exp(t1 * Tsoil[i]^t2) : 0
 
     st.f_stress[i] *= st.f_temp[i]
     st.w_root[i] = FW_VERSION == 1 ? st.f_root[i] * st.f_stress[i] : st.f_root[i]

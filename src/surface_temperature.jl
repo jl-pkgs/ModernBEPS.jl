@@ -138,7 +138,7 @@ function surface_temperature!(
   Tsnow_p::SnowLand{FT}, Tsnow_c::SnowLand{FT},
   radiation_g::FT, Tc_u::FT, T_air::FT, RH::FT, 
   z_snow::FT, z_water::FT, ρ_snow::FT, f_snow_g::FT, Gheat_g::FT,
-  Evap_soil::FT, Evap_SW::FT, Evap_SS::FT; kstep=360.0) where {FT<:AbstractFloat}
+  Evap_soil::FT, Evap_SW::FT, Evap_SS::FT; kstep=360.0, fix_Tsoil=false) where {FT<:AbstractFloat}
 
   UpdateThermal_κ(state, ps)  # Soil Thermal Conductivity module by L. He
   UpdateThermal_Cv(state, ps)
@@ -158,6 +158,7 @@ function surface_temperature!(
     state.Tsoil_p[1],      # T_soil0:
     Tsnow_p, Tsnow_c; kstep)
 
-  state.Tsoil_c[1] = T_soil0 # 更新 soil 的当前温度状态
+  # 地表温度仍用于感热计算，指定的第一层土温单独保留。
+  !fix_Tsoil && (state.Tsoil_c[1] = T_soil0)
   return G
 end

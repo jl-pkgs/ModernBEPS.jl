@@ -23,7 +23,7 @@ function UpdateHeatFlux(st::S, Tair_annual_mean::Float64, period_in_seconds::Flo
     end
   end
 
-  Update_ice_ratio(st)       # 冻融状态依赖观测温度，始终更新
+  Update_ice_ratio(st; fix_Tsoil)  # 观测温度驱动冻融，不用相变温度改写观测
   @views Tsoil_p[1:n] .= Tsoil_c[1:n]
 end
 
@@ -47,7 +47,7 @@ UpdateThermal_Cv(p::Soil) = UpdateThermal_Cv(p, p)
 
 # Function to update the frozen status of each soil
 # 旧版本：兼容 Soil 结构体
-function Update_ice_ratio(st::S) where {S<:Union{StateBEPS,Soil}}
+function Update_ice_ratio(st::S; fix_Tsoil=false) where {S<:Union{StateBEPS,Soil}}
   (; dz, θ, θ_prev, Tsoil_c, Tsoil_p, ice_ratio, Cv) = st
   Lf0 = 3.34 * 100000  # latent heat of fusion (liquid: solid) at 0C
   # 会不会这里出错了
@@ -58,14 +58,14 @@ function Update_ice_ratio(st::S) where {S<:Union{StateBEPS,Soil}}
       ice_ratio[i] += Gsf / Lf0 / 1000.0 / (θ[i] * dz[i])
       ice_ratio[i] = min(1.0, ice_ratio[i])
 
-      Tsoil_c[i] = 0.0
+      !fix_Tsoil && (Tsoil_c[i] = 0.0)
       # starting to melt
     elseif Tsoil_p[i] <= 0.0 && Tsoil_c[i] > 0.0 && ice_ratio[i] > 0.0
       Gsm = (Tsoil_c[i] - 0.0) * Cv[i] * dz[i]
       ice_ratio[i] -= Gsm / Lf0 / 1000.0 / (θ[i] * dz[i])
       ice_ratio[i] = max(0.0, ice_ratio[i])
 
-      Tsoil_c[i] = 0.0
+      !fix_Tsoil && (Tsoil_c[i] = 0.0)
     end
 
     ice_ratio[i] *= θ_prev[i] / θ[i]
