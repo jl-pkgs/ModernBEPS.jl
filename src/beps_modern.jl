@@ -10,9 +10,9 @@ Run BEPS simulation using the modern `ParamBEPS + StateBEPS` API.
 - `ps`          : `ParamBEPS` model parameters
 - `state`       : `StateBEPS` initial state (copied internally, external value unchanged)
 - `lon`, `lat`  : longitude and latitude [°]
-- `clumping`    : canopy clumping index (default 0.85)
 - `canopy_energy` : `:legacy` for the original C-compatible scheme, or `:conservative`
                     for a common sun/shade geometry and a closed radiation budget.
+- `clumping`    : canopy clumping index (default 0.85)
 - `SM_obs`      : observed soil moisture [m³/m³], `nlayer × ntime` matrix; when provided,
                   `UpdateSoilMoisture` is skipped and each hourly θ is prescribed from data
 - `TS_obs`   : observed soil temperature [°C], `nlayer × ntime` matrix; when provided,
