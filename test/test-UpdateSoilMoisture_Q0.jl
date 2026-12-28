@@ -20,6 +20,69 @@ using BEPS, Test
     @test all(isfinite, st.ψ[1:n])
   end
 
+  @testset "Saturation excess returns to the surface" begin
+    st, ps = make_state(; SoilType="sandy_loam")
+    n = ps.N
+    dt = 360.0  # [s]
+    st.Tsoil_c .= 15.0
+    st.θ[1:n] .= ps.hydraulic.θ_sat
+    st.r_rain_g = ps.hydraulic.K_sat[1] / 360000  # [m s⁻¹]
+    UpdateSoilMoisture(st, ps, dt; SolveSM_fn=SolveSM_Bonan)
+
+    # 2.592 mm supplied; only 0.5184 mm can drain through the full profile.
+    excess = (ps.hydraulic.K_sat[1] - ps.hydraulic.K_sat[n]) * dt / 360000
+    @test st.inf ≈ ps.hydraulic.K_sat[n]
+    @test st.θ[1:n] ≈ ps.hydraulic.θ_sat
+    @test st.z_water ≈ excess * ps.r_drainage
+    @test st.runoff * dt ≈ excess * (1 - ps.r_drainage)
+  end
+
+  @testset "A wetting front reaches saturation during the step" begin
+    st, ps = make_state(; SoilType="sandy_loam")
+    st.θ[1:ps.N] .= 0.999 .* ps.hydraulic.θ_sat
+    rate = ps.hydraulic.K_sat[1]
+    q0, qn, ΔS, err = SolveSM_Bonan(st, ps, rate, 360.0)
+    @test 0 < st.inf < rate
+    @test q0 == -st.inf
+    @test ΔS ≈ sum((st.θ[i] - st.θ_prev[i]) * st.Δz_cm[i] for i in 1:ps.N)
+    @test ΔS ≈ (qn - q0) * 0.1 atol=1e-13
+    @test abs(err) < 1e-13
+  end
+
+  @testset "A saturated column returns net water release to the surface" begin
+    st, ps = make_state(; SoilType="clay_loam")
+    st.θ[1:ps.N] .= ps.hydraulic.θ_sat
+    st.ETi[1] = -2 * ps.hydraulic.K_sat[ps.N] / 360000
+    UpdateSoilMoisture(st, ps, 360.0; SolveSM_fn=SolveSM_Bonan)
+    @test st.inf ≈ -ps.hydraulic.K_sat[ps.N]
+    @test st.z_water + st.runoff * 360 ≈ -st.inf / 1000
+  end
+
+  @testset "Layer and column budgets with roots, ponding and steep gradients" begin
+    st, ps = make_state(; SoilType="sandy_loam")
+    n = ps.N
+    sat = ps.hydraulic.θ_sat
+    st.Tsoil_c .= 15.0
+    st.ETi[1:n] .= 1e-8  # [m s⁻¹]
+    for dt in (360.0, 3600.0), profile in ([1, 1, 1, 1, 1], [0.32, 1, 1, 1, 0.85])
+      st.θ[1:n] .= sat .* profile
+      pond = st.z_water = 0.0004  # [m]
+      st.r_rain_g = 1e-5
+      UpdateSoilMoisture(st, ps, dt; SolveSM_fn=SolveSM_Bonan)
+      @test all(0 .<= st.θ[1:n] .<= sat)
+      @test all(isfinite, st.ψ[1:n]) && all(isfinite, st.ice_ratio[1:n])
+      @test 0 <= st.inf <= (pond / dt + st.r_rain_g) * 360000
+      @test pond + dt * st.r_rain_g ≈ st.z_water + dt * (st.runoff + st.inf / 360000) atol=1e-13
+
+      for i in 1:n
+        input = i == 1 ? st.inf : st.r_waterflow[i-1]
+        output = i == n ? st.K[n] : st.r_waterflow[i]
+        ΔS = (st.θ[i] - st.θ_prev[i]) * st.dz[i]
+        @test ΔS ≈ dt * ((input - output) / 360000 - st.ETi[i]) atol=1e-13
+      end
+    end
+  end
+
   # ── 2. 物理边界检查 ─────────────────────────────────────────────────────
   @testset "θ stays in [θ_res, θ_sat]" begin
     for SoilType in [1, 4, 6, 11]

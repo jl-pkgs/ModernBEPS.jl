@@ -71,7 +71,7 @@ function inter_prg_jl(jday::Int, hour::Int, lon::T, lat::T,
   m_snow_pre, m_water_pre = state.m_snow, state.m_water
   m_snow, m_water = Layer3(0.0), Layer2()
   z_snow = state.z_snow
-  z_water = state.z_water < 0.001 ? 0.0 : state.z_water
+  z_water = max(0.0, state.z_water) # Carry sub-millimetre ponding across hourly steps.
 
   # 雪覆盖和反照率 [-]
   frac_snow, A_snow, frac_water = Layer3(0.0), Layer2(), Layer2()

@@ -19,8 +19,8 @@ UpdateSoilMoisture(soil::Soil, kstep::Float64) = UpdateSoilMoisture(soil, soil, 
 更新土壤水分状态 `st.θ`，JAX 风格 `(st, ps)` 签名。
 
 包含两个阶段：
-1. **地表积水与入渗**：更新冻结因子、计算入渗率 `inf` [cm/h]、地表径流后的积水 `st.z_water`。
-2. **土壤水求解**：调用 `SolveSM_fn(st, ps, inf, kstep)` 求解各层 θ，再更新冰比例。
+1. **土壤入渗与输水**：计算潜在入渗率 [cm/h]，由求解器确定实际入渗率 `st.inf`。
+2. **地表水量分配**：未入渗的水按原比例分为积水和径流，再更新各层冰比例。
 
 # 关键字
 - `fix_sm=true`：仅更新地表积水，不改变土壤水分状态（观测土壤水模式）。
@@ -38,21 +38,22 @@ function UpdateSoilMoisture(st::S, ps::P, kstep::Float64;
 
   θ_prev .= θ
 
-  # ===== 1. 地表积水与入渗 =====
+  # ===== 1. 潜在入渗与土壤输水 =====
   update_SoilWaterFrac!(f_water, Tsoil_c; n)
   inf = cal_infiltration(θ, dz, K_sat, θ_sat, ψ_sat, b, f_water[1], z_water, r_rain_g, kstep)
   st.inf = inf
-  inf_ms = inf / 360000.0 # [cm h-1] -> [m s-1]
-  st.z_water = (z_water / kstep + r_rain_g - inf_ms) * kstep * r_drainage # Ponded water after runoff
+  fix_sm || SolveSM_fn(st, ps, inf, kstep)
 
-  fix_sm && return # 如果 fix_sm=true，则只更新地表积水，不改变土壤水分状态
-
-  # ===== 2. 土壤水求解 =====
-  SolveSM_fn(st, ps, inf, kstep)
+  # ===== 2. 按实际入渗分配地表余水，包括饱和时被拒绝的入渗 =====
+  excess = max(0.0, z_water / kstep + r_rain_g - st.inf / 360000.0) # [m s⁻¹]
+  st.z_water = excess * kstep * r_drainage
+  if st isa StateBEPS
+    st.runoff = excess * (1 - r_drainage)
+  end
+  fix_sm && return # 观测土壤水模式只更新地表水
 
   # update ice ratio
   for i in 1:n
-    ice_ratio[i] *= θ_prev[i] / θ[i]
-    ice_ratio[i] = min(1.0, ice_ratio[i])
+    ice_ratio[i] = θ[i] > 0 ? min(1.0, ice_ratio[i] * (θ_prev[i] / θ[i])) : 0.0
   end
 end

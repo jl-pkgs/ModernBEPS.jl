@@ -113,7 +113,8 @@ end
 
   z_water    ::Cdouble = Cdouble(0)        # [state]
   z_snow     ::Cdouble = Cdouble(0)        # [state]
-  inf        ::Float64 = 0.0               # [cm h-1], 本步下渗率，UpdateSoilMoisture 写入
+  inf        ::Float64 = 0.0               # [cm h-1], 本步净入渗率，负值表示返流
+  runoff     ::Float64 = 0.0               # [m s-1], 本步地表径流率
 
   # the rainfall rate, un--on understory on ground surface  m/s
   r_rain_g   ::Cdouble = Cdouble(0)        # [state], 达到地地表降水, PE, [m/s]
