@@ -10,9 +10,10 @@ function evaporation_soil_jl(Tair::FT, Tg::FT, RH::FT, Rn_g::FT, Gheat_g::FT,
   z_water::FT, z_snow::FT,
   # z_water::Ref{FT}, z_snow::Ref{FT},
   mass_water_g::FT, mass_snow::Layer3{FT},
-  ρ_snow::FT, swc_g::FT, porosity_g::FT; kstep=360.0) where {FT<:Real}
+  ρ_snow::FT, swc_g::FT, porosity_g::FT;
+  kstep=360.0, pressure::FT=FT(101.325)) where {FT<:Real}
 
-  met = meteo_pack_jl(Tg, RH)
+  met = meteo_pack_jl(Tg, RH; pressure)
   (; ρₐ, cp, VPD, Δ, γ) = met
   λ = cal_lambda(Tair) #
 

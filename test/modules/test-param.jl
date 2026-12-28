@@ -11,6 +11,13 @@ using BEPS
     @test par1 ≈ par2 atol = 1e-3
   end
 end
+
+@testset "ParamVeg clumping index" begin
+  @test BEPS.InitParam_Veg("ENF").Ω ≈ 0.62
+  @test BEPS.InitParam_Veg("DBF").Ω ≈ 0.70
+  @test BEPS.InitParam_Veg("EBF").Ω ≈ 0.63
+  @test BEPS.InitParam_Veg("CRO").Ω ≈ 0.80
+end
 # lc = -1
 
 # @testset "readcoef" begin

@@ -1,13 +1,13 @@
 function evaporation_canopy_jl(T_leaf::Leaf, Ta::Float64, RH::Float64,
   Gwater::Leaf, lai::Leaf,
   perc_water::Layer2{Float64},
-  perc_snow::Layer3{Float64})
+  perc_snow::Layer3{Float64}; pressure::Float64=101.325)
   # perc_water_o::Float64, perc_water_u::Float64,
   # perc_snow_o::Float64, perc_snow_u::Float64)
 
   # LHw = Leaf()  # latent heat from leaves W/m2, caused by evaporation of intercepted rain
   # LHs = Leaf()  # latent heat from leaves W/m2, caused by evaporation of intercepted snow
-  met = meteo_pack_jl(Ta, RH)
+  met = meteo_pack_jl(Ta, RH; pressure)
   λ = met.λ # 2.5*e6 J / kg
 
   # leaf level latent heat caused by evaporation or sublimation

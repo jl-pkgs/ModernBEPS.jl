@@ -33,7 +33,8 @@ function netRadiation_SW!(Rs_global::FT, CosZs::FT,
   Ω::FT,
   α_snow_v::FT, α_snow_n::FT, α_v::Layer3{FT}, α_n::Layer3{FT},
   percArea_snow_o::FT, percArea_snow_u::FT, perc_snow_g::FT,
-  Rns_Leaf::Leaf, Ra::Radiation) where {FT<:Real}
+  Rns_Leaf::Leaf, Ra::Radiation;
+  conserve_shortwave::Bool=false, scatter_shortwave::Bool=false) where {FT<:Real}
 
   # calculate α of canopy in this step
   α_v_os::FT = α_v.o * (1.0 - percArea_snow_o) + α_snow_v * percArea_snow_o  # visible, overstory
@@ -63,10 +64,6 @@ function netRadiation_SW!(Rs_global::FT, CosZs::FT,
   Ra.Rs_df = clamp(Ra.Rs_df, 0.0, Rs_global)
   Ra.Rs_dir = Rs_global - Ra.Rs_df  # Luo2018, A3
 
-  # fraction at each layer of canopy, direct and diffuse. use Leaf only lai here
-  τ_o_dir::FT = exp(-0.5 * Ω * lai_o / CosZs)
-  τ_u_dir::FT = exp(-0.5 * Ω * lai_u / CosZs)
-
   # indicators to describe leaf distribution angles in canopy. slightly related with LAI
   cosQ_o::FT = 0.537 + 0.025 * lai_o  # Luo2018, A10, a representative zenith angle for diffuse radiation transmission
   cosQ_u::FT = 0.537 + 0.025 * lai_u
@@ -76,6 +73,15 @@ function netRadiation_SW!(Rs_global::FT, CosZs::FT,
 
   τ_u_df::FT  = exp(-0.5 * Ω * lai_u  / cosQ_u)
   τ_us_df::FT = exp(-0.5 * Ω * lai_us / cosQ_u)
+
+  if conserve_shortwave || scatter_shortwave
+    return partition_shortwave!(Rns_Leaf, Ra, Rs_global, CosZs, lai, lai_os, lai_us,
+      τ_os_df, τ_us_df, α_o, α_u, α_g, scatter_shortwave)
+  end
+
+  # fraction at each layer of canopy, direct and diffuse. use Leaf only lai here
+  τ_o_dir::FT = exp(-0.5 * Ω * lai_o / CosZs)
+  τ_u_dir::FT = exp(-0.5 * Ω * lai_u / CosZs)
 
   # net short direct radiation on canopy and ground
   if Rs_global > 0.0 && CosZs > 0.0
@@ -130,6 +136,40 @@ function netRadiation_SW!(Rs_global::FT, CosZs::FT,
   Rns_Leaf.u_shaded = Rs_u_df * (1.0 - α_u)
 
   return Rns_o, Rns_u, Rns_g
+end
+
+
+# Sunlit PAI already includes beam attenuation through the layers (lai2!).
+function partition_shortwave!(leaf, ra, Rs, cosz, pai, pai_o, pai_u, τo, τu, αo, αu, αg, scatter)
+  # Transfer excess low-sun beam to diffuse instead of losing it at the cap.
+  ra.Rs_dir = min(ra.Rs_dir, 2 * max(cosz, 0) * (0.7 * 1362))
+  ra.Rs_df = cosz > 0 ? Rs - ra.Rs_dir : 0.0
+  beam = cosz > 0 ? 0.5 * ra.Rs_dir / cosz : 0.0
+  bo = beam * pai.o_sunlit
+  bu = beam * pai.u_sunlit
+  ra.Rns_o_dir = bo * (1 - αo)
+  ra.Rns_u_dir = bu * (1 - αu)
+  ra.Rns_g_dir = max(0.0, ra.Rs_dir - bo - bu) * (1 - αg)
+
+  ra.Rns_o_df = ra.Rs_df * (1 - τo) * (1 - αo)
+  ra.Rns_u_df = ra.Rs_df * τo * (1 - τu) * (1 - αu)
+  ra.Rns_g_df = ra.Rs_df * τo * τu * (1 - αg)
+
+  # Apply the legacy scattering weights to intercepted beam only. Redistribute
+  # within each layer; the same energy must leave the sunlit-only component.
+  angle = scatter && cosz > 0 ? exp(-cosz) : 0.0
+  fo = 0.07 * angle * pai_o * max(0.0, 1.1 - 0.1 * pai_o)
+  fu = 0.05 * angle * pai_u * max(0.0, 1.1 - 0.1 * pai_u)
+  ra.Rns_o_df += fo * ra.Rns_o_dir
+  ra.Rns_u_df += fu * ra.Rns_u_dir
+  ra.Rns_o_dir *= 1 - fo
+  ra.Rns_u_dir *= 1 - fu
+
+  leaf.o_shaded = pai_o > 0 ? ra.Rns_o_df / pai_o : 0.0
+  leaf.u_shaded = pai_u > 0 ? ra.Rns_u_df / pai_u : 0.0
+  leaf.o_sunlit = leaf.o_shaded + beam * (1 - αo) * (1 - fo)
+  leaf.u_sunlit = leaf.u_shaded + beam * (1 - αu) * (1 - fu)
+  return ra.Rns_o_dir + ra.Rns_o_df, ra.Rns_u_dir + ra.Rns_u_df, ra.Rns_g_dir + ra.Rns_g_df
 end
 
 

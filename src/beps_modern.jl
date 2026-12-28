@@ -10,13 +10,48 @@ Run BEPS simulation using the modern `ParamBEPS + StateBEPS` API.
 - `ps`          : `ParamBEPS` model parameters
 - `state`       : `StateBEPS` initial state (copied internally, external value unchanged)
 - `lon`, `lat`  : longitude and latitude [°]
-- `clumping`    : canopy clumping index (default 0.85)
+- `pressure`    : surface air pressure [kPa], scalar or hourly vector (default 101.325)
+- `clumping`    : optional canopy clumping-index override; defaults to `ps.veg.Ω`
 - `SM_obs`      : observed soil moisture [m³/m³], `nlayer × ntime` matrix; when provided,
                   `UpdateSoilMoisture` is skipped and each hourly θ is prescribed from data
 - `TS_obs`   : observed soil temperature [°C], `nlayer × ntime` matrix; when provided,
                   `UpdateHeatFlux` skips Tsoil update, ice_ratio still updated from obs temps
 - `VARS_STATE` : state variables to save (default `DEFAULT_STATE_EXPORT`)
 - `VARS_CACHE` : `LeafCache` variables to save (default `DEFAULT_CACHE_EXPORT`)
+- `legacy_temperature_bounds`: retain calibrated leaf-temperature bounds `[-3, +5]°C`
+                               (default `true`); `false` enables damped unconstrained updates
+- `relaxation` : damping factor used when `legacy_temperature_bounds=false` (default `0.5`)
+- `max_temperature_step`: trust-region limit per leaf-temperature update [°C] (default `5`)
+- `ground_skin`: close the snow-free surface energy balance against the centre
+                 of soil layer 1, without a separate skin heat store (default `false`)
+- `conserve_shortwave`: partition the incident beam and diffuse flux once across
+                        both plant layers and the ground (default `false`)
+- `scatter_shortwave`: redistribute intercepted beam within each plant layer;
+                       implies `conserve_shortwave` (default `false`)
+- `gross_gpp`: report gross assimilation in GPP and the leaf assimilation cache;
+               stomata still use net assimilation (default `false` for C parity)
+- `mean_fluxes`: average radiation, heat, water and carbon rates over equal substeps
+                 instead of using the last one; state and cache stay instantaneous
+                 (default `false`)
+- `couple_ground_longwave`: use the previous substep surface temperature in ground
+                            longwave radiation (experimental; default `false`)
+- `canopy_aerodynamic_resistance_share`: fraction of canopy area sharing aerodynamic
+                                          resistance (experimental; default `0`)
+- `canopy_air_node`: solve one canopy-air temperature and vapour-pressure node
+                      (experimental; default `false`)
+- `shared_heat_diagnostic`: diagnose leaf and ground sensible heat through one
+                            steady canopy-air node. Requires `canopy_air_node=true`;
+                            leaves prognostic state, ET and GPP unchanged (default `false`).
+- `heat_node`: place the shared diagnostic node at `:overstory` (default),
+               `:understory`, or the interlayer resistance `:midpoint`.
+               Total ground-to-reference resistance is unchanged.
+- `leaf_heat_response`: keep layer temperatures fixed (`:fixed`, default), or
+                        diagnose one linearized energy step at the shared node
+                        with the solver's relaxation (`:relaxed`) or without damping
+                        (`:full`). Neither step updates model state or water fluxes.
+
+Aerodynamic calibration parameters are managed by `ModelParams` under
+`ps.veg`: `kB_inv`, `rb_scale`, and `ra_g_min`.
 
 # Returns
 `(df_flux, df_ET, states, caches)` — hourly flux DataFrames, a `StateSeries`,
@@ -25,6 +60,8 @@ and a `CacheSeries`
 function simulate(forcing::MetSeries, lai::Vector, dates::AbstractVector;
   ps::ParamBEPS, state::StateBEPS,
   lon::FT=120.0, lat::FT=20.0,
+  pressure::Union{Real, AbstractVector}=101.325,
+  clumping::Union{Nothing, Real}=nothing,
   kstep::Float64=360.0,
   fix_snowpack=true, fix_annual_Ta=true,
   SolveSM_fn=SolveSM_BEPS,
@@ -40,6 +77,8 @@ function simulate(forcing::MetSeries, lai::Vector, dates::AbstractVector;
   cache = LeafCache()
 
   ntime = forcing.ntime
+  pressure isa AbstractVector && length(pressure) != ntime &&
+    throw(DimensionMismatch("pressure length must equal forcing.ntime"))
   fluxes = FluxSeries(; ntime)
   fluxes_ET = ETSeries(; ntime)
 
@@ -56,7 +95,8 @@ function simulate(forcing::MetSeries, lai::Vector, dates::AbstractVector;
   fix_sm = SM_obs !== nothing
   fix_Tsoil = TS_obs !== nothing
 
-  clumping = ps.veg.Ω
+  Ω = FT(isnothing(clumping) ? ps.veg.Ω : clumping)
+  0 < Ω <= 1 || throw(ArgumentError("clumping must be within (0, 1], got $Ω"))
   for i = 1:ntime
     jday = jdays[i]
     hour = hours[i]
@@ -74,9 +114,13 @@ function simulate(forcing::MetSeries, lai::Vector, dates::AbstractVector;
     k = ceil(Int, i / 24)
     _lai = lai[k]
 
-    inter_prg_jl(jday, hour, lon, lat, _lai, clumping,
+    pressure_i = FT(pressure isa Real ? pressure : pressure[i])
+    20 <= pressure_i <= 120 || throw(ArgumentError(
+      "pressure must be in kPa and within [20, 120], got $pressure_i"))
+    inter_prg_jl(jday, hour, lon, lat, _lai, Ω,
       met, ps, state, mid_flux, mid_ET, cache; kstep,
-      fix_snowpack, fix_annual_Ta, Ta_annual, fix_sm, fix_Tsoil, SolveSM_fn)
+      fix_snowpack, fix_annual_Ta, Ta_annual, fix_sm, fix_Tsoil,
+      pressure=pressure_i, SolveSM_fn, kw...)
 
     fluxes[i] = mid_flux
     fluxes_ET[i] = mid_ET

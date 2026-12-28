@@ -42,19 +42,24 @@ function s_coszs(jday::Int, hour::Int, lat::Float64, lon::Float64)
   return CosZs
 end
 
-function meteo_pack_jl(Ta::FT, RH::FT) where {FT<:Real}
-  ρₐ::FT = 1.292 # ρ_air, kg/m3
+function meteo_pack_jl(Ta::FT, RH::FT; pressure::FT=FT(101.325)) where {FT<:Real}
   es::FT = cal_es(Ta)
   ea::FT = es * RH / 100
   VPD::FT = es - ea
 
-  q::FT = ea2q(ea)
+  # Moist-air density at the specified pressure [kg m⁻³].
+  Tk::FT = Ta + FT(273.15)
+  pd::FT = max(pressure - ea, zero(FT))
+  ρₐ::FT = pd * FT(1000) / (FT(287.05) * Tk) +
+           ea * FT(1000) / (FT(461.5) * Tk)
+
+  q::FT = ea2q(ea, pressure)
   cp::FT = cal_cp(q)
 
   λ::FT = cal_lambda(Ta)
   Δ::FT = cal_slope(Ta) # slope of es
-  γ::FT = 0.066         # kPa/K,
+  γ::FT = FT(0.066) * pressure / FT(101.325) # [kPa K⁻¹]
   # λ = cal_lambda(Ta) # J kg-1
-  # psy = cp * 101.13 / (0.622 * λ)
+  # psy = cp * pressure / (0.622 * λ)
   (; ρₐ, cp, VPD, λ, Δ, γ, es, ea, q)
 end

@@ -26,7 +26,7 @@ function surface_temperature_jl!(
   E_soil::FT, E_water_g::FT, E_snow_g::FT,
   G_soil1::FT, T_soil1_last::FT, T_soil0_last::FT,
   last::SnowLand{FT}, current::SnowLand{FT};
-  kstep=360.0
+  kstep=360.0, pressure::FT=FT(101.325)
 ) where {FT<:AbstractFloat}
   # 从 last_in 读取上一步的温度
   T_surf_last = last.T_surf
@@ -39,9 +39,9 @@ function surface_temperature_jl!(
   cp_ice::FT = 2228.261
   λ_water::FT = cal_lambda(T_air)
   λ_snow::FT = 2.83e6
-  cp::FT = cal_cp(T_air, RH)
+  met = meteo_pack_jl(T_air, RH; pressure)
   ra_g::FT = 1.0 / Gheat_g
-  ρCp::FT = ρₐ * cp
+  ρCp::FT = met.ρₐ * met.cp
 
   # Parameters for Case 3 (Deep Snow)
   dz_snow_s1::FT = 0.02
@@ -138,7 +138,8 @@ function surface_temperature!(
   Tsnow_p::SnowLand{FT}, Tsnow_c::SnowLand{FT},
   radiation_g::FT, Tc_u::FT, T_air::FT, RH::FT, 
   z_snow::FT, z_water::FT, ρ_snow::FT, f_snow_g::FT, Gheat_g::FT,
-  Evap_soil::FT, Evap_SW::FT, Evap_SS::FT; kstep=360.0) where {FT<:AbstractFloat}
+  Evap_soil::FT, Evap_SW::FT, Evap_SS::FT;
+  kstep=360.0, pressure::FT=FT(101.325), ground_skin::Bool=false) where {FT<:AbstractFloat}
 
   UpdateThermal_κ(state, ps)  # Soil Thermal Conductivity module by L. He
   UpdateThermal_Cv(state, ps)
@@ -148,6 +149,18 @@ function surface_temperature!(
   κ_soil1 = state.κ[1]                 # 热导率 [W m-1 K-1]; 表皮为1, 第一层为2
   z_soil1 = state.dz[1]               # 层厚度 [m]
 
+  if ground_skin && z_snow == 0
+    # The skin has no heat capacity; UpdateHeatFlux stores heat in layer 1.
+    met = meteo_pack_jl(T_air, RH; pressure)
+    kh = met.ρₐ * met.cp * Gheat_g  # [W m⁻² K⁻¹]
+    ks = 2κ_soil1 / z_soil1        # surface to layer centre [W m⁻² K⁻¹]
+    T1 = state.Tsoil_c[1]  # includes prescribed TS_obs, if supplied
+    LE = (Evap_soil + Evap_SW) * cal_lambda(T_air) + Evap_SS * λ_snow
+    Ts = T_air + (radiation_g - LE + ks * (T1 - T_air)) / (kh + ks)
+    Tsnow_c .= Ts
+    return ks * (Ts - T1)          # downward heat flux [W m⁻²]
+  end
+
   # 2. 调用 surface_temperature_jl 计算
   G, T_soil0 = surface_temperature_jl!(radiation_g, T_air, Tc_u, RH,
     z_snow, z_water, ρ_snow, f_snow_g,
@@ -156,7 +169,7 @@ function surface_temperature!(
     state.G[1],
     state.Tsoil_p[2],      # T_soil1: 第一层土壤温度 [°C]
     state.Tsoil_p[1],      # T_soil0:
-    Tsnow_p, Tsnow_c; kstep)
+    Tsnow_p, Tsnow_c; kstep, pressure)
 
   state.Tsoil_c[1] = T_soil0 # 更新 soil 的当前温度状态
   return G

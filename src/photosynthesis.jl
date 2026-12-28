@@ -19,6 +19,7 @@ since transfer is going on only one side of a leaf.
 
 - `LH_leaf` : latent heat of vaporization of water at the leaf temperature, [W m-2]
 - `ca`      : atmospheric co2 concentration (ppm)
+- `gross_gpp`: return gross rather than nonnegative net assimilation (Julia only)
 
 # Intermediate variables
 - `rh_leaf`    : relative humidity at leaf surface (0-1)
@@ -41,7 +42,7 @@ since transfer is going on only one side of a leaf.
   gb_w::T, Vcmax25::T,
   β_soil::T, g0_w::T, g1_w::T, cii::T,
   T_leaf::T, LH_leaf::T, ca::T=CO2_air;
-  pc::Union{Nothing,PhotoConsts{T}}=nothing) where {T<:Cdouble}
+  pc::Union{Nothing,PhotoConsts{T}}=nothing, gross_gpp::Bool=false) where {T<:Cdouble}
 
   PPFD = 4.55 * 0.5 * Rsn_leaf # incident photosynthetic photon flux density (PPFD) umol m-2 s-1
   (2PPFD < 1) && (PPFD = 0.0)
@@ -114,6 +115,8 @@ since transfer is going on only one side of a leaf.
   if An <= 0.0
     An = solve_quad(ca, gb_c_mol, g0_c, a, b, d, e, Rd)
   end
+  # Recover gross assimilation before clipping net uptake below the compensation point.
+  Ag = PPFD > 0 ? max(0.0, An + Rd) : 0.0
   An = max(0.0, An)
   cs = ca - An / gb_c_mol
 
@@ -122,7 +125,7 @@ since transfer is going on only one side of a leaf.
 
   ci = cs - An / gs_c_mol
   gs_w = umol_m(gs_w_mol, T_leaf_K)  # s m-1
-  return gs_w, An, ci
+  return gs_w, gross_gpp ? Ag : An, ci
 end
 
 @fastmath function fTᵥ(eact::T, tprime::T, tref::T, t_lk::T)::T where {T<:Real}

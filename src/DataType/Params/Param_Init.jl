@@ -21,6 +21,7 @@ function InitParam_Veg(VegType::AbstractString="ENF"; FT=Float64)
     α_canopy_nir = FT(v["albedo_canopy_nir"]),
     α_soil_sat   = FT(gen_data["albedo_saturated_soil"]),
     α_soil_dry   = FT(gen_data["albedo_dry_soil"]),
+    Ω            = FT(v["clumping_index"]),
     z_canopy_o   = FT(v["z_canopy_o"]),
     z_canopy_u   = FT(v["z_canopy_u"]),
     z_wind       = FT(gen_data["the_height_to_measure_wind_speed"]),

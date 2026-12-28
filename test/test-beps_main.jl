@@ -21,7 +21,8 @@ end
   @time df_jl, df_ET_jl, states_jl = main(; version="julia")
   r = sum(df_jl)
   @test isapprox(r.GPP, 2146.110; atol=2)
-  @test isapprox(r.Evap, 62.5378; atol=1)
+  # Updated after MOST heat resistance and moist-air density corrections.
+  @test isapprox(r.Evap, 89.6167; atol=1)
 end
 
 ##

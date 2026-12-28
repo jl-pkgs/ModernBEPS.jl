@@ -34,6 +34,10 @@ import ModelParams: filter_params, update_params!
   z_canopy_u::FT = 0.2 | (0.05, 5.0)    # understory canopy height [m]
   z_wind::FT = 2 | (1.0, 100.0)         # wind measurement height [m]
 
+  kB_inv::FT = log(FT(10)) | (1.0, 5.0) # ln(z0m/z0h), heat roughness parameter [-]
+  rb_scale::FT = 1.0 | (0.5, 2.0)       # leaf boundary-layer resistance multiplier [-]
+  ra_g_min::FT = 120.0 | (50.0, 300.0)  # ground-air resistance lower bound [s m-1]
+
   g1_w::FT = 8 | (1.0, 20.0)            # Ball-Berry slope coefficient
   g0_w::FT = 0.0175 | (0.001, 0.1)      # Ball-Berry intercept for H2O
 
