@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 310" width="900" height="310">
+<title>②分路计算，③a固定叶温耦合，③b加入一次叶温响应。感热通量单位 W/m²。</title>
+<g font-family="PingFang SC,Arial,sans-serif" font-size="18" fill="#183344" text-anchor="middle">
+<rect x="0" y="0" width="292" height="310" rx="7" fill="#eff5f6"/>
+<text x="146" y="28" font-size="20" fill="#465f6b" font-weight="bold">②  分路计算</text>
+<rect x="10" y="43" width="272" height="33" rx="7" fill="#ffffff"/>
+<text x="146" y="66" font-size="18" fill="#183344">参考空气  T<tspan dy="4" font-size="13">a</tspan><tspan dy="-4">​</tspan> = 20 ℃</text>
+<rect x="10" y="126" width="130" height="37" rx="7" fill="#d9e9ef"/>
+<text x="75" y="151" font-size="18" fill="#183344">冠层空气 T<tspan dy="4" font-size="13">c</tspan><tspan dy="-4">​</tspan></text>
+<path d="M75 126 L75 85" fill="none" stroke="#465f6b" stroke-width="3" stroke-linejoin="round"/>
+<path d="M75 76 L69 87 81 87 Z" fill="#465f6b"/>
+<text x="105" y="106" font-size="18" fill="#183344">r<tspan dy="4" font-size="13">o</tspan><tspan dy="-4">​</tspan></text>
+<path d="M75 210 L75 172" fill="none" stroke="#465f6b" stroke-width="3" stroke-linejoin="round"/>
+<path d="M75 163 L69 174 81 174 Z" fill="#465f6b"/>
+<text x="108" y="192" font-size="18" fill="#183344">Σ Hⱼ</text>
+<path d="M217 210 L217 85" fill="none" stroke="#a14220" stroke-width="3" stroke-linejoin="round"/>
+<path d="M217 76 L211 87 223 87 Z" fill="#a14220"/>
+<text x="248" y="150" font-size="18" fill="#a14220">r<tspan dy="4" font-size="13">g</tspan><tspan dy="-4">​</tspan></text>
+<rect x="10" y="210" width="130" height="33" rx="7" fill="#ffffff"/>
+<rect x="152" y="210" width="130" height="33" rx="7" fill="#ffffff"/>
+<text x="75" y="233" font-size="17" fill="#183344">叶片 25 ℃</text>
+<text x="217" y="233" font-size="17" fill="#183344">地表 23 ℃</text>
+<text x="146" y="269" font-size="17" fill="#a14220" font-weight="bold">地表向上放热  +20</text>
+<text x="146" y="296" font-size="18" fill="#465f6b" font-weight="bold">叶片和地表各用一个气温</text>
+<rect x="304" y="0" width="292" height="310" rx="7" fill="#e8f5ef"/>
+<text x="450" y="28" font-size="20" fill="#006b61" font-weight="bold">③a  耦合 · 固定叶温</text>
+<rect x="314" y="43" width="272" height="33" rx="7" fill="#ffffff"/>
+<text x="450" y="66" font-size="18" fill="#183344">参考空气  T<tspan dy="4" font-size="13">a</tspan><tspan dy="-4">​</tspan> = 20 ℃</text>
+<rect x="314" y="126" width="272" height="37" rx="7" fill="#006b61"/>
+<text x="450" y="151" font-size="18" fill="#ffffff" font-weight="bold">冠层混合空气  T<tspan dy="4" font-size="13">m</tspan><tspan dy="-4">​</tspan> ≈ 23.8 ℃</text>
+<path d="M450 126 L450 86" fill="none" stroke="#006b61" stroke-width="4" stroke-linejoin="round"/>
+<path d="M450 76 L444 88 456 88 Z" fill="#006b61"/>
+<text x="389" y="107" font-size="16" fill="#465f6b">R = 100</text>
+<text x="516" y="107" font-size="19" fill="#006b61" font-weight="bold">45.60</text>
+<path d="M347 210 L347 172" fill="none" stroke="#006b61" stroke-width="3" stroke-linejoin="round"/>
+<path d="M347 163 L341 174 353 174 Z" fill="#006b61"/>
+<text x="393" y="193" font-size="18" fill="#006b61" font-weight="bold">57.60</text>
+<path d="M486 163 L486 201" fill="none" stroke="#286393" stroke-width="3" stroke-linejoin="round"/>
+<path d="M486 210 L492 199 480 199 Z" fill="#286393"/>
+<text x="532" y="193" font-size="18" fill="#286393" font-weight="bold">−12.00</text>
+<rect x="314" y="210" width="130" height="33" rx="7" fill="#ffffff"/>
+<rect x="456" y="210" width="130" height="33" rx="7" fill="#ffffff"/>
+<text x="379" y="233" font-size="17" fill="#183344">叶片 25 ℃</text>
+<text x="521" y="233" font-size="17" fill="#183344">地表 23 ℃</text>
+<text x="450" y="269" font-size="17" fill="#286393" font-weight="bold">地表吸热  −12.00</text>
+<text x="450" y="296" font-size="18" fill="#006b61" font-weight="bold">总感热  45.60 W/m²</text>
+<rect x="608" y="0" width="292" height="310" rx="7" fill="#eaf2fa"/>
+<text x="754" y="28" font-size="20" fill="#22527d" font-weight="bold">③b  耦合 · 加入叶温响应</text>
+<rect x="618" y="43" width="272" height="33" rx="7" fill="#ffffff"/>
+<text x="754" y="66" font-size="18" fill="#183344">参考空气  T<tspan dy="4" font-size="13">a</tspan><tspan dy="-4">​</tspan> = 20 ℃</text>
+<rect x="618" y="126" width="272" height="37" rx="7" fill="#22527d"/>
+<text x="754" y="151" font-size="18" fill="#ffffff" font-weight="bold">冠层混合空气  T<tspan dy="4" font-size="13">m</tspan><tspan dy="-4">​</tspan> ≈ 26.0 ℃</text>
+<path d="M754 126 L754 86" fill="none" stroke="#22527d" stroke-width="4" stroke-linejoin="round"/>
+<path d="M754 76 L748 88 760 88 Z" fill="#22527d"/>
+<text x="693" y="107" font-size="16" fill="#465f6b">R = 100</text>
+<text x="820" y="107" font-size="19" fill="#22527d" font-weight="bold">71.99</text>
+<path d="M651 210 L651 172" fill="none" stroke="#22527d" stroke-width="3" stroke-linejoin="round"/>
+<path d="M651 163 L645 174 657 174 Z" fill="#22527d"/>
+<text x="697" y="193" font-size="18" fill="#22527d" font-weight="bold">116.98</text>
+<path d="M790 163 L790 201" fill="none" stroke="#286393" stroke-width="3" stroke-linejoin="round"/>
+<path d="M790 210 L796 199 784 199 Z" fill="#286393"/>
+<text x="836" y="193" font-size="18" fill="#286393" font-weight="bold">−44.99</text>
+<rect x="618" y="210" width="130" height="33" rx="7" fill="#ffffff"/>
+<rect x="760" y="210" width="130" height="33" rx="7" fill="#ffffff"/>
+<text x="683" y="233" font-size="17" fill="#183344">叶温线性响应</text>
+<text x="825" y="233" font-size="17" fill="#183344">地表 23 ℃</text>
+<text x="754" y="269" font-size="17" fill="#286393" font-weight="bold">地表吸热  −44.99</text>
+<text x="754" y="296" font-size="18" fill="#22527d" font-weight="bold">总感热  71.99 W/m²</text>
+</g>
+</svg>

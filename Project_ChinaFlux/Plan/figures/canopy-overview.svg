@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 217" width="900" height="217">
+<title>冠层交换三步：分配辐射，迭代温湿度，诊断感热</title>
+<g font-family="PingFang SC,Arial,sans-serif" font-size="18" fill="#183344" text-anchor="middle">
+<rect x="0" y="0" width="274" height="217" rx="7" fill="#eff5f6"/>
+<text x="137" y="30" font-size="21" fill="#006b61" font-weight="bold">①  短波分配</text>
+<text x="137" y="58" font-size="18" fill="#183344">阳面、阴面各吸收多少？</text>
+<rect x="313" y="0" width="274" height="217" rx="7" fill="#e8f5ef"/>
+<text x="450" y="30" font-size="21" fill="#006b61" font-weight="bold">②  冠层温湿度</text>
+<text x="450" y="58" font-size="18" fill="#183344">叶片与哪一层空气交换？</text>
+<rect x="626" y="0" width="274" height="217" rx="7" fill="#eff5f6"/>
+<text x="763" y="30" font-size="21" fill="#006b61" font-weight="bold">③  感热通量的耦合计算</text>
+<text x="763" y="58" font-size="18" fill="#183344">叶片和地表共输出多少热？</text>
+<circle cx="55" cy="98" r="13" fill="#f3ac36"/>
+<path d="M73 98L80 98" fill="none" stroke="#b76a07" stroke-width="2.4" stroke-linejoin="round"/>
+<path d="M68 111L73 116" fill="none" stroke="#b76a07" stroke-width="2.4" stroke-linejoin="round"/>
+<path d="M55 116L55 123" fill="none" stroke="#b76a07" stroke-width="2.4" stroke-linejoin="round"/>
+<path d="M42 111L37 116" fill="none" stroke="#b76a07" stroke-width="2.4" stroke-linejoin="round"/>
+<path d="M37 98L30 98" fill="none" stroke="#b76a07" stroke-width="2.4" stroke-linejoin="round"/>
+<path d="M42 85L37 80" fill="none" stroke="#b76a07" stroke-width="2.4" stroke-linejoin="round"/>
+<path d="M55 80L55 73" fill="none" stroke="#b76a07" stroke-width="2.4" stroke-linejoin="round"/>
+<path d="M68 85L73 80" fill="none" stroke="#b76a07" stroke-width="2.4" stroke-linejoin="round"/>
+<text x="169" y="94" font-size="18" fill="#183344">直射 B  +  散射 D</text>
+<path d="M78 110 L104 140" fill="none" stroke="#b76a07" stroke-width="4" stroke-linejoin="round"/>
+<path d="M110 148 L107 135 98 143 Z" fill="#b76a07"/>
+<path d="M167 105 L154 137" fill="none" stroke="#286393" stroke-width="3" stroke-linejoin="round" stroke-dasharray="6 5"/>
+<path d="M150 145 L160 137 149 133 Z" fill="#286393"/>
+<path d="M189 105 L207 136" fill="none" stroke="#286393" stroke-width="3" stroke-linejoin="round" stroke-dasharray="6 5"/>
+<path d="M211 144 L211 131 200 137 Z" fill="#286393"/>
+<g transform="translate(92 166) scale(1.35 1.35)"><path fill="#006b61" d="M0 0 Q-2 -23 35 -22 Q30 2 0 0"/><path d="M0 0 L26 -17" stroke="white" stroke-width="1.5"/></g>
+<g transform="translate(224 166) scale(-1.35 1.35)"><path fill="#459471" d="M0 0 Q-2 -23 35 -22 Q30 2 0 0"/><path d="M0 0 L26 -17" stroke="white" stroke-width="1.5"/></g>
+<text x="137" y="200" font-size="19" fill="#183344" font-weight="bold">各类叶片吸收量  qⱼ</text>
+<rect x="357" y="74" width="186" height="32" rx="7" fill="#ffffff"/>
+<text x="450" y="97" font-size="18" fill="#183344">参考空气  T<tspan dy="4" font-size="13">a</tspan><tspan dy="-4">​</tspan>, e<tspan dy="4" font-size="13">a</tspan><tspan dy="-4">​</tspan></text>
+<path d="M450 135 L450 116" fill="none" stroke="#006b61" stroke-width="3" stroke-linejoin="round"/>
+<path d="M450 107 L444 118 456 118 Z" fill="#006b61"/>
+<text x="481" y="126" font-size="18" fill="#006b61">r<tspan dy="4" font-size="13">o</tspan><tspan dy="-4">​</tspan></text>
+<rect x="357" y="135" width="186" height="32" rx="7" fill="#006b61"/>
+<text x="450" y="158" font-size="18" fill="#ffffff">冠层空气  T<tspan dy="4" font-size="13">c</tspan><tspan dy="-4">​</tspan>, e<tspan dy="4" font-size="13">c</tspan><tspan dy="-4">​</tspan></text>
+<text x="450" y="200" font-size="19" fill="#183344" font-weight="bold">迭代更新叶温与气孔</text>
+<path d="M357 150 H333 V193" fill="none" stroke="#006b61" stroke-width="2" stroke-linejoin="round"/>
+<path d="M333 193 L345 193" fill="none" stroke="#006b61" stroke-width="3" stroke-linejoin="round"/>
+<path d="M354 193 L343 187 343 199 Z" fill="#006b61"/>
+<path d="M544 193 H566 V150" fill="none" stroke="#006b61" stroke-width="2" stroke-linejoin="round"/>
+<path d="M566 150 L552 150" fill="none" stroke="#006b61" stroke-width="3" stroke-linejoin="round"/>
+<path d="M543 150 L554 156 554 144 Z" fill="#006b61"/>
+<text x="694" y="100" font-size="19" fill="#183344">叶片 H</text>
+<text x="832" y="100" font-size="19" fill="#183344">地表 H</text>
+<path d="M694 109 L726 130" fill="none" stroke="#a14220" stroke-width="3" stroke-linejoin="round"/>
+<path d="M733 135 L727 124 721 134 Z" fill="#a14220"/>
+<path d="M832 109 L800 130" fill="none" stroke="#a14220" stroke-width="3" stroke-linejoin="round"/>
+<path d="M793 135 L805 134 799 124 Z" fill="#a14220"/>
+<rect x="685" y="135" width="156" height="32" rx="7" fill="#ffffff"/>
+<text x="763" y="158" font-size="18" fill="#183344">混合空气  T<tspan dy="4" font-size="13">m</tspan><tspan dy="-4">​</tspan></text>
+<text x="763" y="200" font-size="19" fill="#183344" font-weight="bold">仅修正感热输出 H</text>
+<path d="M277 119 L300 119" fill="none" stroke="#006b61" stroke-width="4" stroke-linejoin="round"/>
+<path d="M310 119 L298 113 298 125 Z" fill="#006b61"/>
+<path d="M590 119 L613 119" fill="none" stroke="#006b61" stroke-width="4" stroke-linejoin="round"/>
+<path d="M623 119 L611 113 611 125 Z" fill="#006b61"/>
+</g>
+</svg>

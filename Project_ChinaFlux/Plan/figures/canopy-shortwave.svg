@@ -1,0 +1,103 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 411" width="900" height="411">
+<title>零反射时原式的直射与散射收支。两层散射额外计入 26.44 和 13.54 W/m²，直射未扣减。</title>
+<g font-family="PingFang SC,Arial,sans-serif" font-size="18" fill="#183344" text-anchor="middle">
+<rect x="0" y="0" width="900" height="64" rx="7" fill="#eff5f6"/>
+<rect x="0" y="78" width="900" height="67" rx="7" fill="#e8f5ef"/>
+<rect x="0" y="177" width="900" height="67" rx="7" fill="#e8f5ef"/>
+<rect x="0" y="276" width="900" height="44" rx="7" fill="#f1ece4"/>
+<circle cx="45" cy="33" r="13" fill="#f3ac36"/>
+<path d="M63 33L70 33" fill="none" stroke="#b76a07" stroke-width="2.4" stroke-linejoin="round"/>
+<path d="M58 46L63 51" fill="none" stroke="#b76a07" stroke-width="2.4" stroke-linejoin="round"/>
+<path d="M45 51L45 58" fill="none" stroke="#b76a07" stroke-width="2.4" stroke-linejoin="round"/>
+<path d="M32 46L27 51" fill="none" stroke="#b76a07" stroke-width="2.4" stroke-linejoin="round"/>
+<path d="M27 33L20 33" fill="none" stroke="#b76a07" stroke-width="2.4" stroke-linejoin="round"/>
+<path d="M32 20L27 15" fill="none" stroke="#b76a07" stroke-width="2.4" stroke-linejoin="round"/>
+<path d="M45 15L45 8" fill="none" stroke="#b76a07" stroke-width="2.4" stroke-linejoin="round"/>
+<path d="M58 20L63 15" fill="none" stroke="#b76a07" stroke-width="2.4" stroke-linejoin="round"/>
+<text x="155" y="24" font-size="19" fill="#b76a07" font-weight="bold">直射  B</text>
+<text x="155" y="49" font-size="20" fill="#b76a07">509.88</text>
+<text x="307" y="24" font-size="19" fill="#286393" font-weight="bold">散射  D</text>
+<text x="307" y="49" font-size="20" fill="#286393">90.12</text>
+<text x="644" y="26" font-size="21" fill="#183344" font-weight="bold">冠顶入射  S = B + D = 600.00</text>
+<text x="644" y="51" font-size="17" fill="#465f6b">零反射算例  ·  单位 W/m²</text>
+<path d="M398 73 V318" fill="none" stroke="#a6bbb8" stroke-width="1.6" stroke-linejoin="round"/>
+<path d="M155 59 L155 80" fill="none" stroke="#b76a07" stroke-width="5" stroke-linejoin="round"/>
+<path d="M155 91 L161 78 149 78 Z" fill="#b76a07"/>
+<path d="M155 118 L155 139" fill="none" stroke="#b76a07" stroke-width="5" stroke-linejoin="round"/>
+<path d="M155 150 L161 137 149 137 Z" fill="#b76a07"/>
+<path d="M155 174 L155 184" fill="none" stroke="#b76a07" stroke-width="4" stroke-linejoin="round"/>
+<path d="M155 194 L161 182 149 182 Z" fill="#b76a07"/>
+<path d="M155 222 L155 240" fill="none" stroke="#b76a07" stroke-width="4" stroke-linejoin="round"/>
+<path d="M155 250 L161 238 149 238 Z" fill="#b76a07"/>
+<path d="M155 274 L155 287" fill="none" stroke="#b76a07" stroke-width="4" stroke-linejoin="round"/>
+<path d="M155 297 L161 285 149 285 Z" fill="#b76a07"/>
+<text x="155" y="169" font-size="19" fill="#b76a07">221.59</text>
+<text x="155" y="269" font-size="19" fill="#b76a07">187.57</text>
+<path d="M307 59 L307 81" fill="none" stroke="#286393" stroke-width="4" stroke-linejoin="round" stroke-dasharray="6 5"/>
+<path d="M307 91 L313 79 301 79 Z" fill="#286393"/>
+<path d="M307 118 L307 140" fill="none" stroke="#286393" stroke-width="4" stroke-linejoin="round" stroke-dasharray="6 5"/>
+<path d="M307 150 L313 138 301 138 Z" fill="#286393"/>
+<path d="M307 174 L307 185" fill="none" stroke="#286393" stroke-width="3" stroke-linejoin="round" stroke-dasharray="6 5"/>
+<path d="M307 194 L313 183 301 183 Z" fill="#286393"/>
+<path d="M307 222 L307 241" fill="none" stroke="#286393" stroke-width="3" stroke-linejoin="round" stroke-dasharray="6 5"/>
+<path d="M307 250 L313 239 301 239 Z" fill="#286393"/>
+<path d="M307 274 L307 288" fill="none" stroke="#286393" stroke-width="3" stroke-linejoin="round" stroke-dasharray="6 5"/>
+<path d="M307 297 L313 286 301 286 Z" fill="#286393"/>
+<text x="307" y="169" font-size="19" fill="#286393">38.45</text>
+<text x="307" y="269" font-size="19" fill="#286393">32.03</text>
+<path d="M48 139v-47" fill="none" stroke="#006b61" stroke-width="3" stroke-linejoin="round"/>
+<g transform="translate(48 130.09) scale(0.99 0.99)"><path fill="#006b61" d="M0 0 Q-2 -23 35 -22 Q30 2 0 0"/><path d="M0 0 L26 -17" stroke="white" stroke-width="1.5"/></g>
+<g transform="translate(48 118.21000000000001) scale(-0.99 0.99)"><path fill="#46936e" d="M0 0 Q-2 -23 35 -22 Q30 2 0 0"/><path d="M0 0 L26 -17" stroke="white" stroke-width="1.5"/></g>
+<g transform="translate(48 106.33) scale(0.7722 0.7722)"><path fill="#559745" d="M0 0 Q-2 -23 35 -22 Q30 2 0 0"/><path d="M0 0 L26 -17" stroke="white" stroke-width="1.5"/></g>
+<g transform="translate(143 117) scale(0.85 0.85)"><path fill="#006b61" d="M0 0 Q-2 -23 35 -22 Q30 2 0 0"/><path d="M0 0 L26 -17" stroke="white" stroke-width="1.5"/></g>
+<g transform="translate(317 117) scale(-0.85 0.85)"><path fill="#559974" d="M0 0 Q-2 -23 35 -22 Q30 2 0 0"/><path d="M0 0 L26 -17" stroke="white" stroke-width="1.5"/></g>
+<text x="449" y="118" font-size="19" fill="#006b61" font-weight="bold">上层</text>
+<text x="552" y="104" font-size="16" fill="#465f6b">直射吸收</text>
+<text x="552" y="131" font-size="20" fill="#b76a07">288.29</text>
+<text x="604" y="129" font-size="18" fill="#183344">+</text>
+<text x="650" y="104" font-size="16" fill="#465f6b">散射吸收</text>
+<text x="650" y="131" font-size="20" fill="#286393">51.67</text>
+<rect x="692" y="83" width="93" height="56" rx="7" fill="#ffe6d8"/>
+<text x="738" y="104" font-size="16" fill="#a14220" font-weight="bold">额外 E<tspan dy="4" font-size="12">o</tspan><tspan dy="-4">​</tspan></text>
+<text x="738" y="131" font-size="19" fill="#a14220" font-weight="bold">+ 26.44</text>
+<text x="803" y="129" font-size="18" fill="#183344">=</text>
+<text x="854" y="104" font-size="16" fill="#465f6b">小计</text>
+<text x="854" y="131" font-size="19" fill="#183344" font-weight="bold">366.40</text>
+<path d="M187 113 L266 113" fill="none" stroke="#a14220" stroke-width="2.4" stroke-linejoin="round" stroke-dasharray="6 5"/>
+<path d="M274 113 L264 107 264 119 Z" fill="#a14220"/>
+<text x="230" y="103" font-size="18" fill="#a14220" font-weight="bold">+ E<tspan dy="4" font-size="13">o</tspan><tspan dy="-4">​</tspan></text>
+<text x="230" y="136" font-size="16" fill="#a14220">直射未减量</text>
+<path d="M48 238v-35" fill="none" stroke="#006b61" stroke-width="3" stroke-linejoin="round"/>
+<g transform="translate(48 231.34) scale(0.74 0.74)"><path fill="#006b61" d="M0 0 Q-2 -23 35 -22 Q30 2 0 0"/><path d="M0 0 L26 -17" stroke="white" stroke-width="1.5"/></g>
+<g transform="translate(48 222.46) scale(-0.74 0.74)"><path fill="#46936e" d="M0 0 Q-2 -23 35 -22 Q30 2 0 0"/><path d="M0 0 L26 -17" stroke="white" stroke-width="1.5"/></g>
+<g transform="translate(48 213.58) scale(0.5772 0.5772)"><path fill="#559745" d="M0 0 Q-2 -23 35 -22 Q30 2 0 0"/><path d="M0 0 L26 -17" stroke="white" stroke-width="1.5"/></g>
+<g transform="translate(143 216) scale(0.85 0.85)"><path fill="#006b61" d="M0 0 Q-2 -23 35 -22 Q30 2 0 0"/><path d="M0 0 L26 -17" stroke="white" stroke-width="1.5"/></g>
+<g transform="translate(317 216) scale(-0.85 0.85)"><path fill="#559974" d="M0 0 Q-2 -23 35 -22 Q30 2 0 0"/><path d="M0 0 L26 -17" stroke="white" stroke-width="1.5"/></g>
+<text x="449" y="217" font-size="19" fill="#006b61" font-weight="bold">下层</text>
+<text x="552" y="203" font-size="16" fill="#465f6b">直射吸收</text>
+<text x="552" y="230" font-size="20" fill="#b76a07">34.02</text>
+<text x="604" y="228" font-size="18" fill="#183344">+</text>
+<text x="650" y="203" font-size="16" fill="#465f6b">散射吸收</text>
+<text x="650" y="230" font-size="20" fill="#286393">6.42</text>
+<rect x="692" y="182" width="93" height="56" rx="7" fill="#ffe6d8"/>
+<text x="738" y="203" font-size="16" fill="#a14220" font-weight="bold">额外 E<tspan dy="4" font-size="12">u</tspan><tspan dy="-4">​</tspan></text>
+<text x="738" y="230" font-size="19" fill="#a14220" font-weight="bold">+ 13.54</text>
+<text x="803" y="228" font-size="18" fill="#183344">=</text>
+<text x="854" y="203" font-size="16" fill="#465f6b">小计</text>
+<text x="854" y="230" font-size="19" fill="#183344" font-weight="bold">53.98</text>
+<path d="M187 212 L266 212" fill="none" stroke="#a14220" stroke-width="2.4" stroke-linejoin="round" stroke-dasharray="6 5"/>
+<path d="M274 212 L264 206 264 218 Z" fill="#a14220"/>
+<text x="230" y="202" font-size="18" fill="#a14220" font-weight="bold">+ E<tspan dy="4" font-size="13">u</tspan><tspan dy="-4">​</tspan></text>
+<text x="230" y="235" font-size="16" fill="#a14220">直射未减量</text>
+<path d="M27 299 H371" fill="none" stroke="#92724a" stroke-width="3" stroke-linejoin="round"/>
+<text x="449" y="305" font-size="19" fill="#183344" font-weight="bold">地表</text>
+<text x="552" y="305" font-size="20" fill="#b76a07">187.57</text>
+<text x="604" y="305" font-size="18" fill="#183344">+</text>
+<text x="650" y="305" font-size="20" fill="#286393">32.03</text>
+<text x="803" y="305" font-size="18" fill="#183344">=</text>
+<text x="854" y="305" font-size="19" fill="#183344" font-weight="bold">219.60</text>
+<rect x="0" y="332" width="900" height="79" rx="7" fill="#fdf1e6"/>
+<text x="450" y="360" font-size="20" fill="#183344">零反射时，原式总吸收  Σ Qᵢ  =  B + D + E<tspan dy="4" font-size="15">o</tspan><tspan dy="-4"> + E</tspan><tspan dy="4" font-size="15">u</tspan></text>
+<text x="450" y="395" font-size="22" fill="#a14220" font-weight="bold">600.00  +  26.44  +  13.54  =  639.98    ｜    多计 39.98 W/m²</text>
+</g>
+</svg>

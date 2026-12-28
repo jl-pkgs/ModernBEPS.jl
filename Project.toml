@@ -1,6 +1,6 @@
 name = "BEPS"
 uuid = "28258c4d-138d-4793-867a-264e32c782b1"
-version = "0.1.11"
+version = "0.2.0"
 authors = ["Dongdong Kong <kongdd@users.noreply.github.com>"]
 
 [deps]

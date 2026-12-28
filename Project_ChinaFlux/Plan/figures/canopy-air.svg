@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 292" width="900" height="292">
+<title>四类叶片的感热路径。下方的等效阻力公式仅适用于同温、同边界层阻力且忽略层间阻力的情形。</title>
+<g font-family="PingFang SC,Arial,sans-serif" font-size="18" fill="#183344" text-anchor="middle">
+<rect x="0" y="0" width="442" height="292" rx="7" fill="#eff5f6"/>
+<text x="221" y="30" font-size="20" fill="#a14220" font-weight="bold">原式  ｜  各支路分别通向参考高度</text>
+<rect x="21" y="46" width="400" height="33" rx="7" fill="#ffffff"/>
+<text x="221" y="69" font-size="18" fill="#183344">参考高度空气  T<tspan dy="4" font-size="13">a</tspan><tspan dy="-4">​</tspan>, e<tspan dy="4" font-size="13">a</tspan><tspan dy="-4">​</tspan></text>
+<rect x="26" y="210" width="90" height="32" rx="7" fill="#ffffff"/>
+<text x="71" y="233" font-size="18" fill="#183344">上阳</text>
+<path d="M71 208 L71 88" fill="none" stroke="#a14220" stroke-width="2.4" stroke-linejoin="round"/>
+<path d="M71 80 L65 90 77 90 Z" fill="#a14220"/>
+<rect x="46" y="94" width="50" height="24" rx="7" fill="#fce4d8"/>
+<text x="71" y="111" font-size="18" fill="#a14220" font-weight="bold">r<tspan dy="4" font-size="13">o</tspan><tspan dy="-4">​</tspan></text>
+<rect x="52" y="167" width="38" height="25" rx="0" fill="#eff5f6"/>
+<text x="71" y="185" font-size="18" fill="#183344">r<tspan dy="4" font-size="13">bH</tspan><tspan dy="-4">​</tspan></text>
+<rect x="126" y="210" width="90" height="32" rx="7" fill="#ffffff"/>
+<text x="171" y="233" font-size="18" fill="#183344">上阴</text>
+<path d="M171 208 L171 88" fill="none" stroke="#a14220" stroke-width="2.4" stroke-linejoin="round"/>
+<path d="M171 80 L165 90 177 90 Z" fill="#a14220"/>
+<rect x="146" y="94" width="50" height="24" rx="7" fill="#fce4d8"/>
+<text x="171" y="111" font-size="18" fill="#a14220" font-weight="bold">r<tspan dy="4" font-size="13">o</tspan><tspan dy="-4">​</tspan></text>
+<rect x="152" y="167" width="38" height="25" rx="0" fill="#eff5f6"/>
+<text x="171" y="185" font-size="18" fill="#183344">r<tspan dy="4" font-size="13">bH</tspan><tspan dy="-4">​</tspan></text>
+<rect x="226" y="210" width="90" height="32" rx="7" fill="#ffffff"/>
+<text x="271" y="233" font-size="18" fill="#183344">下阳</text>
+<path d="M271 208 L271 88" fill="none" stroke="#a14220" stroke-width="2.4" stroke-linejoin="round"/>
+<path d="M271 80 L265 90 277 90 Z" fill="#a14220"/>
+<rect x="246" y="94" width="50" height="24" rx="7" fill="#fce4d8"/>
+<text x="271" y="111" font-size="18" fill="#a14220" font-weight="bold">r<tspan dy="4" font-size="13">o</tspan><tspan dy="-4">​</tspan></text>
+<rect x="252" y="130" width="38" height="24" rx="0" fill="#eff5f6"/>
+<text x="271" y="147" font-size="18" fill="#183344">r<tspan dy="4" font-size="13">u</tspan><tspan dy="-4">​</tspan></text>
+<rect x="252" y="167" width="38" height="25" rx="0" fill="#eff5f6"/>
+<text x="271" y="185" font-size="18" fill="#183344">r<tspan dy="4" font-size="13">bH</tspan><tspan dy="-4">​</tspan></text>
+<rect x="326" y="210" width="90" height="32" rx="7" fill="#ffffff"/>
+<text x="371" y="233" font-size="18" fill="#183344">下阴</text>
+<path d="M371 208 L371 88" fill="none" stroke="#a14220" stroke-width="2.4" stroke-linejoin="round"/>
+<path d="M371 80 L365 90 377 90 Z" fill="#a14220"/>
+<rect x="346" y="94" width="50" height="24" rx="7" fill="#fce4d8"/>
+<text x="371" y="111" font-size="18" fill="#a14220" font-weight="bold">r<tspan dy="4" font-size="13">o</tspan><tspan dy="-4">​</tspan></text>
+<rect x="352" y="130" width="38" height="24" rx="0" fill="#eff5f6"/>
+<text x="371" y="147" font-size="18" fill="#183344">r<tspan dy="4" font-size="13">u</tspan><tspan dy="-4">​</tspan></text>
+<rect x="352" y="167" width="38" height="25" rx="0" fill="#eff5f6"/>
+<text x="371" y="185" font-size="18" fill="#183344">r<tspan dy="4" font-size="13">bH</tspan><tspan dy="-4">​</tspan></text>
+<text x="221" y="274" font-size="22" fill="#a14220" font-weight="bold">r<tspan dy="4" font-size="16">H</tspan><tspan dy="-4">​</tspan> = (r<tspan dy="4" font-size="16">bH</tspan><tspan dy="-4">​</tspan> + r<tspan dy="4" font-size="16">o</tspan><tspan dy="-4">​</tspan>) / P</text>
+<rect x="458" y="0" width="442" height="292" rx="7" fill="#e8f5ef"/>
+<text x="679" y="30" font-size="20" fill="#006b61" font-weight="bold">改进式  ｜  汇合后共用一个出口</text>
+<rect x="479" y="46" width="400" height="33" rx="7" fill="#ffffff"/>
+<text x="679" y="69" font-size="18" fill="#183344">参考高度空气  T<tspan dy="4" font-size="13">a</tspan><tspan dy="-4">​</tspan>, e<tspan dy="4" font-size="13">a</tspan><tspan dy="-4">​</tspan></text>
+<rect x="484" y="210" width="90" height="32" rx="7" fill="#ffffff"/>
+<text x="529" y="233" font-size="18" fill="#183344">上阳</text>
+<path d="M529 208 L529 159" fill="none" stroke="#006b61" stroke-width="2.4" stroke-linejoin="round"/>
+<path d="M529 151 L523 161 535 161 Z" fill="#006b61"/>
+<rect x="510" y="167" width="38" height="25" rx="0" fill="#e8f5ef"/>
+<text x="529" y="185" font-size="18" fill="#183344">r<tspan dy="4" font-size="13">bH</tspan><tspan dy="-4">​</tspan></text>
+<rect x="584" y="210" width="90" height="32" rx="7" fill="#ffffff"/>
+<text x="629" y="233" font-size="18" fill="#183344">上阴</text>
+<path d="M629 208 L629 159" fill="none" stroke="#006b61" stroke-width="2.4" stroke-linejoin="round"/>
+<path d="M629 151 L623 161 635 161 Z" fill="#006b61"/>
+<rect x="610" y="167" width="38" height="25" rx="0" fill="#e8f5ef"/>
+<text x="629" y="185" font-size="18" fill="#183344">r<tspan dy="4" font-size="13">bH</tspan><tspan dy="-4">​</tspan></text>
+<rect x="684" y="210" width="90" height="32" rx="7" fill="#ffffff"/>
+<text x="729" y="233" font-size="18" fill="#183344">下阳</text>
+<path d="M729 208 L729 159" fill="none" stroke="#006b61" stroke-width="2.4" stroke-linejoin="round"/>
+<path d="M729 151 L723 161 735 161 Z" fill="#006b61"/>
+<rect x="710" y="167" width="38" height="25" rx="0" fill="#e8f5ef"/>
+<text x="729" y="185" font-size="18" fill="#183344">r<tspan dy="4" font-size="13">bH</tspan><tspan dy="-4">​</tspan></text>
+<rect x="784" y="210" width="90" height="32" rx="7" fill="#ffffff"/>
+<text x="829" y="233" font-size="18" fill="#183344">下阴</text>
+<path d="M829 208 L829 159" fill="none" stroke="#006b61" stroke-width="2.4" stroke-linejoin="round"/>
+<path d="M829 151 L823 161 835 161 Z" fill="#006b61"/>
+<rect x="810" y="167" width="38" height="25" rx="0" fill="#e8f5ef"/>
+<text x="829" y="185" font-size="18" fill="#183344">r<tspan dy="4" font-size="13">bH</tspan><tspan dy="-4">​</tspan></text>
+<path d="M679 119 L679 89" fill="none" stroke="#006b61" stroke-width="3.5" stroke-linejoin="round"/>
+<path d="M679 79 L673 91 685 91 Z" fill="#006b61"/>
+<text x="720" y="104" font-size="19" fill="#006b61" font-weight="bold">r<tspan dy="4" font-size="14">o</tspan><tspan dy="-4">​</tspan></text>
+<rect x="479" y="118" width="400" height="33" rx="7" fill="#006b61"/>
+<text x="679" y="141" font-size="19" fill="#ffffff" font-weight="bold">冠层空气  T<tspan dy="4" font-size="14">c</tspan><tspan dy="-4">​</tspan>, e<tspan dy="4" font-size="14">c</tspan><tspan dy="-4">​</tspan></text>
+<text x="679" y="274" font-size="22" fill="#006b61" font-weight="bold">r<tspan dy="4" font-size="16">H</tspan><tspan dy="-4">​</tspan> = r<tspan dy="4" font-size="16">bH</tspan><tspan dy="-4">​</tspan> / P + r<tspan dy="4" font-size="16">o</tspan><tspan dy="-4">​</tspan></text>
+</g>
+</svg>
