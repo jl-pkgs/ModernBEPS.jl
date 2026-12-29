@@ -15,15 +15,6 @@ OVERWRITE = env_bool("BEPS_OVERWRITE")
 MAXN = parse(Int, get(ENV, "BEPS_MAXN", "1000"))
 SM_GOAL = Symbol(get(ENV, "BEPS_SM_GOAL", "KGE"))
 
-function valid_mean(x; fallback=NaN)
-  vals = Float64[]
-  for v in skipmissing(x)
-    y = Float64(v)
-    isfinite(y) && y != -999.0 && push!(vals, y)
-  end
-  isempty(vals) ? fallback : mean(vals)
-end
-
 base_paths() = [
   [:r_drainage],
   [:veg, :Ω],
@@ -41,91 +32,7 @@ function load_cmfd_initial!(model, SITE)
   true
 end
 
-function sm_layer_indices(model, depths_SM)
-  centers = cumsum(model.dz) .- model.dz ./ 2
-  sort!(unique([argmin(abs.(centers .- d)) for d in depths_SM]))
-end
-
-function sm_paths(model, depths_SM)
-  layers = sm_layer_indices(model, depths_SM)
-  theta_paths = [[:hydraulic, :profile, :θ_sat, i] for i in layers]
-  [theta_paths; [
-    [:hydraulic, :profile, :ψ_sat, 1],
-    [:hydraulic, :profile, :b, 1],
-    [:hydraulic, :kv, :kv, 1],
-    [:hydraulic, :kv, :f, 1],
-  ]]
-end
-
-function fit_kvexp(dz, K_sat)
-  z = 100 .* (cumsum(dz) .- dz ./ 2)
-  y = log.(max.(K_sat, eps(eltype(K_sat))))
-  zbar, ybar = mean(z), mean(y)
-  slope = sum((z .- zbar) .* (y .- ybar)) / sum((z .- zbar) .^ 2)
-  f = clamp(-slope, 0.0, 0.1)
-  kv = clamp(exp(ybar + f * zbar), 0.002, 100.0)
-  kv, f
-end
-
-function with_kvexp(model::ParamBEPS{FT,N}) where {FT,N}
-  kv0, f0 = fit_kvexp(model.dz, model.hydraulic.K_sat)
-  kv = KvExpLayers{FT,N}(; kv=fill(FT(kv0), N), f=fill(FT(f0), N))
-  hydraulic = HydraulicProfile{FT,N}(deepcopy(model.hydraulic.profile), kv, FT.(100 .* model.dz))
-  hydraulic.profile.K_sat .= kv0 .* exp.(-f0 .* (cumsum(hydraulic.dz_cm) .- hydraulic.dz_cm ./ 2))
-  ParamBEPS{FT,N}(hydraulic, deepcopy(model.thermal);
-    dz=copy(model.dz), r_drainage=model.r_drainage, ψ_min=model.ψ_min,
-    alpha=model.alpha, veg=deepcopy(model.veg))
-end
-
-function sync_sm_profile!(model)
-  n = model.N
-  model.hydraulic.profile.ψ_sat[2:n] .= model.hydraulic.profile.ψ_sat[1]
-  model.hydraulic.profile.b[2:n] .= model.hydraulic.profile.b[1]
-  model.hydraulic.kv.kv[2:n] .= model.hydraulic.kv.kv[1]
-  model.hydraulic.kv.f[2:n] .= model.hydraulic.kv.f[1]
-  z = cumsum(model.hydraulic.dz_cm) .- model.hydraulic.dz_cm ./ 2
-  model.hydraulic.profile.K_sat .= model.hydraulic.kv.kv[1] .* exp.(-model.hydraulic.kv.f[1] .* z)
-  nothing
-end
-
-function eval_sm(theta::Vector{FT}, model::ParamBEPS{FT}, forcing::MetSeries{FT},
-  lai::Vector{FT}, dates_UTC::Vector{DateTime}; paths, lon::FT, lat::FT,
-  depths_SM::Vector{FT}, depths_TS::Vector{FT}, FluxDay::DataFrame,
-  SolveSM_fn=SolveSM_BEPS, ignored...) where {FT<:AbstractFloat}
-
-  params = parameters(model; paths)
-  theta_prev = params.value
-  BEPS.update!(model, paths, theta)
-  sync_sm_profile!(model)
-  state = InitState0(model, forcing)
-  df_fluxes, _, states, _ = simulate(forcing, lai, dates_UTC;
-    ps=model, state, lon, lat, SolveSM_fn)
-  gof, data_sim, data_obs = BEPS_GOF(df_fluxes, states, dates_UTC .+ Hour(8), FluxDay;
-    depths_SM, depths_TS)
-  BEPS.update!(model, paths, theta_prev)
-  sync_sm_profile!(model)
-  gof, data_sim, data_obs
-end
-
-function loss_sm(theta::Vector{FT}, model::ParamBEPS{FT},
-  forcing::MetSeries{FT}, lai::Vector{FT}, dates_UTC::Vector{DateTime};
-  paths, sm_goal=SM_GOAL, kw_loss...) where {FT<:AbstractFloat}
-
-  gof, _, _ = eval_sm(theta, model, forcing, lai, dates_UTC; paths, kw_loss...)
-  hasproperty(gof.SM, sm_goal) || return FT(999)
-  -valid_mean(gof.SM[!, sm_goal]; fallback=-999.0)
-end
-
-function optim_sm_only(model::ParamBEPS{FT}, forcing::MetSeries{FT}, lai::Vector{FT},
-  dates_UTC::Vector{DateTime}; paths, maxn=200, kw_loss...) where {FT<:AbstractFloat}
-
-  params = parameters(model; paths)
-  lb = map(x -> FT(x[1]), params.bound)
-  ub = map(x -> FT(x[2]), params.bound)
-  theta, _, _ = sceua(theta -> loss_sm(theta, model, forcing, lai, dates_UTC; paths, kw_loss...),
-    params.value, lb, ub; maxn, verbose=true, parallel=true)
-  theta
-end
+include("sm_calibration.jl")
 
 ##
 const BASE_OUTDIR = "Project_ChinaFlux/OUTPUT/ALL/Bonan/NSE_CMFD_1h_V4"
@@ -189,16 +96,29 @@ function LoadData(SITE)
   normalize_flux_obs!(FluxALL)
   # 观测已为标准日尺度单位（GPP: gC m⁻² d⁻¹, ET: mm d⁻¹, Hs: W m⁻²），与 agg_daily 输出一致，无需换算
   # （单位见 data/BEPS/BEPS_Forcing_China_FluxALL.md §1.2）
-  (; lai) = FluxALL
-  ntime2 = length(lai) * 24
+  FluxALL.date = Date.(FluxALL.date)
+  sort!(FluxALL, :date)
+  allunique(FluxALL.date) || throw(ArgumentError("观测日期重复：$SITE"))
 
   d_forcing = FORCING[FORCING.site.==SITE, :]
   sort!(d_forcing, :time)
 
-  # 驱动可能比观测更早开始/更长（数据本身如此）：对齐到观测首日，再裁剪到观测长度
-  i_beg = findfirst(t -> Date(cmfd_local_time(t)) == FluxALL.date[1], d_forcing.time)
-  isnothing(i_beg) && error("forcing 不含观测首日 $(FluxALL.date[1])")
-  d_forcing = d_forcing[i_beg:min(i_beg + ntime2 - 1, end), :]
+  # 驱动可以早于观测或少于整个观测期；只使用从观测首日开始的完整日。
+  dates_local = cmfd_local_time.(d_forcing.time)
+  i_beg = findfirst(==(DateTime(first(FluxALL.date))), dates_local)
+  isnothing(i_beg) && error("forcing 不含观测首日的零时 $(first(FluxALL.date))")
+  nday = min(Dates.value(last(FluxALL.date) - first(FluxALL.date)) + 1,
+    (length(dates_local) - i_beg + 1) ÷ 24)
+  nday > 0 || throw(ArgumentError("无完整的逐日驱动：$SITE"))
+  rows = i_beg:(i_beg + 24 * nday - 1)
+  d_forcing = d_forcing[rows, :]
+  dates_local = dates_local[rows]
+  all(i -> dates_local[i] - dates_local[i-1] == Hour(1), 2:length(dates_local)) ||
+    throw(ArgumentError("逐小时驱动不连续：$SITE"))
+  # 模型按每 24 小时取 LAI；按日期匹配，缺日不让后续 LAI 错位。
+  lai_rows = indexin(Date.(dates_local[1:24:end]), FluxALL.date)
+  any(isnothing, lai_rows) && throw(ArgumentError("驱动期内缺少逐日 LAI 日期：$SITE"))
+  lai = FluxALL.lai[lai_rows]
 
   clean_stats = sanitize_forcing!(d_forcing)
   @info "Forcing quality control" clean_stats
@@ -208,7 +128,6 @@ function LoadData(SITE)
   Rln_in = fill(NaN, length(Tair))
   ntime = length(Tair)
   forcing = MetSeries(; ntime, Rs, Rln_in, Tair, RH, Uz, Prcp)
-  dates_local = cmfd_local_time.(d_forcing.time)
 
   dates_local, forcing, lai, FluxALL
 end
@@ -244,13 +163,13 @@ function RunModel(SITE; maxn=1000, outdir="Project_ChinaFlux/OUTPUT/ALL/Bonan/NS
   depths_TS = parse_depths(st.z_TS)
 
   # 深度过滤：各站日文件土壤列高度异构、命名可能不规范（如固城 z_SM=4 但列名为 SM_4cm_N）。
-  # 仅保留标准列 SM_{d}cm / TS_{d}cm 存在「且含有限观测」的深度；无匹配则该站只评价 GPP/ET/Hs。
-  function has_obs(prefix, d)
+  # 仅保留有观测的标准列 SM_{d}cm / TS_{d}cm；固定评分支持单独按日期构建。
+  function has_obs(prefix, d, valid)
     c = Symbol("$(prefix)_$(Int(round(d * 100)))cm")
-    c in propertynames(FluxALL) && any(isfinite, coalesce.(FluxALL[!, c], NaN))
+    c in propertynames(FluxALL) && any(valid, skipmissing(FluxALL[!, c]))
   end
-  depths_SM = filter(d -> has_obs("SM", d), depths_SM)
-  depths_TS = filter(d -> has_obs("TS", d), depths_TS)
+  depths_SM = filter(d -> has_obs("SM", d, valid_sm_value), depths_SM)
+  depths_TS = filter(d -> has_obs("TS", d, isfinite), depths_TS)
 
   model = ParamBEPS(VegType, SoilType) |> with_kvexp
   ismissing(z_overstory) || (model.veg.z_canopy_o = z_overstory)
@@ -261,26 +180,25 @@ function RunModel(SITE; maxn=1000, outdir="Project_ChinaFlux/OUTPUT/ALL/Bonan/NS
   load_cmfd_initial!(model, SITE) || @warn "CMFD 初值缺失，使用默认参数作为 SM 初值" SITE
   isempty(depths_SM) && return
 
-  state = InitState0(model, forcing)
-  @time df_fluxes, df_ET, states, caches = simulate(forcing, lai, dates_UTC;
-    ps=model, state, lon, lat, SolveSM_fn)
-  @time gof, data_sim, data_obs = BEPS_GOF(df_fluxes, states, dates_local, FluxALL;
-    depths_SM, depths_TS)
-
-  ## 3. 仅优化 SM 关键水力参数：观测土层 θ_sat + kv
+  ## 3. 基线、率定与复评使用相同的剖面同步和站点模拟流程。
   paths = sm_paths(model, depths_SM)
-  isempty(paths) && return
-  opts = DataFrame(parameters(model; paths))
+  opts = sm_parameters(model; paths)
+  support = sm_support(FluxALL, dates_UTC, depths_SM; sm_goal)
+  kw_eval = (; site=SITE, lon, lat, depths_SM, depths_TS, FluxDay=FluxALL, SolveSM_fn)
 
-  kw_loss = (; lon, lat, depths_SM, depths_TS, FluxDay=FluxALL,
-    goal, goal_multiplier, sm_goal, SolveSM_fn)
-
-  @time theta_opt = optim_sm_only(model, forcing, lai, dates_UTC; paths, maxn, kw_loss...)
+  @time gof, data_sim_base, _ = eval_sm(opts.value, model, forcing, lai, dates_UTC; paths, kw_eval...)
+  loss_base = sm_score(data_sim_base, support)
+  isfinite(loss_base) || error("SM 基线在固定观测样本上不可比：$SITE")
+  @time theta_opt = optim_sm_only(model, forcing, lai, dates_UTC; paths, support, maxn, kw_eval...)
   opts.theta_opt = theta_opt
-  gof_opt, data_sim, data_obs = eval_sm(theta_opt, model, forcing, lai, dates_UTC; paths, kw_loss...)
+  gof_opt, data_sim, data_obs = eval_sm(theta_opt, model, forcing, lai, dates_UTC; paths, kw_eval...)
+  loss_opt = sm_score(data_sim, support)
+  isfinite(loss_opt) || error("SM 最优候选复评无效：$SITE")
+  n_obs = [length(target.obs) for target in support.targets]
+  gof.SM.n_obs = gof_opt.SM.n_obs = n_obs
 
   runtime = round(time() - t_beg, digits=1)  # [秒]
-  jldsave(fout; gof_opt, gof, theta_opt, opts, data_sim, data_obs, runtime)
+  jldsave(fout; gof_opt, gof, theta_opt, opts, data_sim, data_obs, sm_goal, loss_base, loss_opt, runtime)
   gof_opt
 end
 

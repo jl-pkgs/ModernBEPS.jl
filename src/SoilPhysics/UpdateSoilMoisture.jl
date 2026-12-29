@@ -14,7 +14,7 @@ UpdateSoilMoisture(soil::Soil, kstep::Float64) = UpdateSoilMoisture(soil, soil, 
 
 
 """
-    UpdateSoilMoisture(st, ps, kstep; fix_sm=false, SolveSM_fn=SolveSM_BEPS)
+    UpdateSoilMoisture(st, ps, kstep; fix_sm=false, fix_Tsoil=false, SolveSM_fn=SolveSM_BEPS)
 
 更新土壤水分状态 `st.θ`，JAX 风格 `(st, ps)` 签名。
 
@@ -24,16 +24,17 @@ UpdateSoilMoisture(soil::Soil, kstep::Float64) = UpdateSoilMoisture(soil, soil, 
 
 # 关键字
 - `fix_sm=true`：仅更新地表积水，不改变土壤水分状态（观测土壤水模式）。
+- `fix_Tsoil=true`：水分求解后按指定土温诊断冰比例，不再按含水量变化缩放。
 - `SolveSM_fn`：土壤水求解器，可选 `SolveSM_BEPS`（显式步长自适应）或
   `SolveSM_Bonan`（Bonan-Q0 隐式 Crank-Nicolson）。
 """
 function UpdateSoilMoisture(st::S, ps::P, kstep::Float64;
-  fix_sm::Bool=false, SolveSM_fn=SolveSM_BEPS) where {
+  fix_sm::Bool=false, fix_Tsoil::Bool=false, SolveSM_fn=SolveSM_BEPS) where {
   S<:Union{StateBEPS,Soil},P<:Union{ParamBEPS,Soil}}
 
   n = st.n_layer
   (; θ_sat, K_sat, b, ψ_sat) = get_hydraulic(ps)
-  (; θ, θ_prev, ice_ratio, f_water, Tsoil_c, dz, z_water, r_rain_g) = st
+  (; θ, θ_prev, f_water, Tsoil_c, dz, z_water, r_rain_g) = st
   r_drainage = ps.r_drainage
 
   θ_prev .= θ
@@ -52,8 +53,13 @@ function UpdateSoilMoisture(st::S, ps::P, kstep::Float64;
   end
   fix_sm && return # 观测土壤水模式只更新地表水
 
-  # update ice ratio
-  for i in 1:n
-    ice_ratio[i] = θ[i] > 0 ? min(1.0, ice_ratio[i] * (θ_prev[i] / θ[i])) : 0.0
+  fix_Tsoil ? Update_ice_ratio(st; fix_Tsoil) : _rescale_ice_ratio!(st)
+end
+
+# Preserve volumetric ice when total water changes, up to the new water content.
+function _rescale_ice_ratio!(st)
+  (; θ, θ_prev, ice_ratio) = st
+  for i in 1:st.n_layer
+    ice_ratio[i] = θ[i] > 0 ? min(1.0, (ice_ratio[i] * θ_prev[i]) / θ[i]) : 0.0
   end
 end

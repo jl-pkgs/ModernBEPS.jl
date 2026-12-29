@@ -55,6 +55,22 @@ function cal_infiltration(θ::V, dz::V,
 end
 
 
+"""
+    BEPS.root_availability(ps)
+
+Precompute Campbell water contents at wilting point (15000 cm of suction) and
+field capacity (330 cm).
+"""
+function root_availability(ps::ParamBEPS)
+  (; θ_sat, ψ_sat, b) = ps.hydraulic
+  wp, fc = map((15000.0, 330.0)) do suction
+    [θ_sat[i] * min(abs(ψ_sat[i]) / suction, 1)^inv(b[i]) for i in 1:ps.N]
+  end
+  all(i -> 0 < wp[i] < fc[i] <= θ_sat[i], 1:ps.N) ||
+    throw(ArgumentError("root availability requires 0 < wilting point < field capacity <= saturation"))
+  (; wp, fc)
+end
+
 # Function to calculate soil water uptake from a layer
 """
     Root Water Uptake

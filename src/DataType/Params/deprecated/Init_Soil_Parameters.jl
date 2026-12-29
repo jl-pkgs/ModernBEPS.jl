@@ -61,6 +61,8 @@ function Init_Soil_var(soil::AbstractSoil, state::Union{StateBEPS,Vector}, Ta::F
 end
 
 
+const _SOIL_MOISTURE_DEPTH_FACTORS = (0.8, 1.0, 1.05, 1.10, 1.15)
+
 function Init_Soil_T_θ!(st::S, Tsoil::Float64, Tair::Float64, θ0::Float64, snowdepth::Float64) where {
   S<:Union{StateBEPS,Soil}}
 
@@ -69,13 +71,12 @@ function Init_Soil_T_θ!(st::S, Tsoil::Float64, Tair::Float64, θ0::Float64, sno
   # st.z_water = 0.0
   # st.r_rain_g = 0.0
   T_scale_factors = [0.4, 0.5, 1.0, 1.2, 1.4]
-  θ_scale_factors = [0.8, 1.0, 1.05, 1.10, 1.15]
 
   for i in 1:st.n_layer
     st.Tsoil_c[i] = Tair + T_scale_factors[i] * dT
     st.Tsoil_p[i] = Tair + T_scale_factors[i] * dT
-    st.θ[i] = θ_scale_factors[i] * θ0
-    st.θ_prev[i] = θ_scale_factors[i] * θ0
+    st.θ[i] = _SOIL_MOISTURE_DEPTH_FACTORS[i] * θ0
+    st.θ_prev[i] = _SOIL_MOISTURE_DEPTH_FACTORS[i] * θ0
     st.ice_ratio[i] = get_ice_ratio(st.Tsoil_c[i])
   end
 end

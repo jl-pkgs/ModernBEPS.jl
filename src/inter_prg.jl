@@ -26,6 +26,7 @@ function inter_prg_jl(jday::Int, hour::Int, lon::T, lat::T,
   leaf_heat_response::Symbol=:fixed, heat_node::Symbol=:overstory,
   ground_skin::Bool=false, conserve_shortwave::Bool=false, scatter_shortwave::Bool=false,
   gross_gpp::Bool=false, mean_fluxes::Bool=false,
+  field_capacity=nothing,
   SolveSM_fn=SolveSM_BEPS,
   kw...) where {T}
 
@@ -105,6 +106,11 @@ function inter_prg_jl(jday::Int, hour::Int, lon::T, lat::T,
   clamp!(curr, curr, Tair)
 
   # ===== 4. 亚小时循环 =====
+  if fix_Tsoil
+    # Diagnose ice before the first substep computes κ and Cv from the new profile.
+    copyto!(state.Tsoil_p, 1, state.Tsoil_c, 1, state.n_layer)
+    Update_ice_ratio(state; fix_Tsoil)
+  end
   kloop = round(Int, step / kstep) # default, 360秒/步, 10步/小时
   mean_fluxes && !(kloop > 0 && kloop * kstep ≈ step) &&
     throw(ArgumentError("mean_fluxes requires equal substeps spanning one hour"))
@@ -136,7 +142,7 @@ function inter_prg_jl(jday::Int, hour::Int, lon::T, lat::T,
     α_n.g = 4.0 / 3.0 * α_g
 
     # /*****  Soil water factor module by L. He  *****/
-    soil_water_factor_v2(state, ps)
+    soil_water_factor_v2(state, ps; field_capacity, fix_Tsoil)
     f_soilwater = min(state.f_soilwater, 1.0) # used in `photosynthesis`
 
     # 感热通量初值用于空气动力学导度计算 [W/m²]
@@ -187,7 +193,7 @@ function inter_prg_jl(jday::Int, hour::Int, lon::T, lat::T,
     state.G[1] = surface_temperature!(state, ps, prev, curr,
       radiation_g, Tc.u, Tair, RH, z_snow, z_water,
       ρ_snow[], frac_snow.g, Gheat_g,
-      Evap_soil, Evap_SW, Evap_SS; kstep, pressure, ground_skin)
+      Evap_soil, Evap_SW, Evap_SS; kstep, pressure, ground_skin, fix_Tsoil)
 
     # /*****  Snowpack stage 3 by X. Luo  *****/
     z_snow, z_water = snowpack_stage3_jl(Tair, curr.T_snow0, prev.T_snow0,
@@ -205,8 +211,12 @@ function inter_prg_jl(jday::Int, hour::Int, lon::T, lat::T,
       Qhc_o, Qhc_u, Qhg = sensible_heat_jl(
         Tc_new, curr.T_surf, Tair, RH, Gh, Gheat_g, PAI; pressure)
     end
-    _Ta_annual = fix_Ta_annual ? Ta_annual : Tair
-    UpdateHeatFlux(state, _Ta_annual, kstep; fix_Tsoil) # fix kdd, v20260502
+    _Ta_annual = fix_Ta_annual ? Ta_annual : Tair # fix kdd, v20260502
+    if fix_Tsoil
+      _soil_heat_flux!(state, state.Tsoil_c, _Ta_annual)
+    else
+      UpdateHeatFlux(state, _Ta_annual, kstep)
+    end
 
     # /*****  Soil water module by L. He  *****/
     Root_Water_Uptake(state, Trans_o, Trans_u, Evap_soil)
@@ -214,7 +224,7 @@ function inter_prg_jl(jday::Int, hour::Int, lon::T, lat::T,
     state.r_rain_g = r_rain_g
     state.z_water = z_water
 
-    UpdateSoilMoisture(state, ps, kstep; fix_sm, SolveSM_fn)
+    UpdateSoilMoisture(state, ps, kstep; fix_sm, fix_Tsoil, SolveSM_fn)
     z_water = state.z_water
 
     # Average output rates only; the next substep needs the instantaneous state.

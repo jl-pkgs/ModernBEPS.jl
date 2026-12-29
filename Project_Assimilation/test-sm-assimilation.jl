@@ -132,14 +132,22 @@ include(joinpath(@__DIR__, "..", "src", "sm_assimilation.jl"))
     end
 
     @testset "Both physical soil-water solvers continue after correction" begin
+        dry_state, _ = setup(ps; Ta=20.0, θ0=0.14)
+        dry_options = (; options..., state=dry_state)
+        site = "CRO_test"
+        _, irrigated_et, _, _ = simulate_site(forcing, lai, dates;
+            dry_options..., site, SolveSM_fn=BEPS.SolveSM_Bonan)
+        @test sum(irrigated_et.irrigation_mm[1:48]) > 0
+
         for solver in (BEPS.SolveSM_BEPS, BEPS.SolveSM_Bonan)
-            control = simulate(forcing, lai, dates; options..., SolveSM_fn=solver)
-            _, _, states, _, added = simulate_sm_assim(forcing, lai, dates;
-                options..., SM_obs=obs, SolveSM_fn=solver)
+            control = simulate(forcing, lai, dates; dry_options..., SolveSM_fn=solver)
+            _, et, states, _, added = simulate_sm_assim(forcing, lai, dates;
+                dry_options..., site, SM_obs=obs, SolveSM_fn=solver)
+            @test !hasproperty(et, :irrigation_mm)
             @test findall(>(0), added) == [49]
             rise = obs[1, 49] - obs[1, 25]
             deficit = obs[1, 49] - control[3].vectors.θ[48, 1]
-            @test added[49] ≈ 1000 * min(rise, deficit) * state.dz[1]
+            @test added[49] ≈ 1000 * min(rise, deficit) * dry_state.dz[1]
             @test states.vectors.θ[1:48, :] == control[3].vectors.θ[1:48, :]
             @test all(isfinite, states.vectors.θ)
             @test states.vectors.θ[49, 1] > control[3].vectors.θ[49, 1]

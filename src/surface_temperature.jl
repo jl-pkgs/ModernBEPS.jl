@@ -139,7 +139,8 @@ function surface_temperature!(
   radiation_g::FT, Tc_u::FT, T_air::FT, RH::FT, 
   z_snow::FT, z_water::FT, ρ_snow::FT, f_snow_g::FT, Gheat_g::FT,
   Evap_soil::FT, Evap_SW::FT, Evap_SS::FT;
-  kstep=360.0, pressure::FT=FT(101.325), ground_skin::Bool=false) where {FT<:AbstractFloat}
+  kstep=360.0, pressure::FT=FT(101.325), ground_skin::Bool=false,
+  fix_Tsoil::Bool=false) where {FT<:AbstractFloat}
 
   UpdateThermal_κ(state, ps)  # Soil Thermal Conductivity module by L. He
   UpdateThermal_Cv(state, ps)
@@ -162,15 +163,16 @@ function surface_temperature!(
   end
 
   # 2. 调用 surface_temperature_jl 计算
+  Tsoil = fix_Tsoil ? state.Tsoil_c : state.Tsoil_p
   G, T_soil0 = surface_temperature_jl!(radiation_g, T_air, Tc_u, RH,
     z_snow, z_water, ρ_snow, f_snow_g,
     z_soil1, κ_soil1, Cv1, Cv0, Gheat_g,
     Evap_soil, Evap_SW, Evap_SS,
     state.G[1],
-    state.Tsoil_p[2],      # T_soil1: 第一层土壤温度 [°C]
-    state.Tsoil_p[1],      # T_soil0:
+    Tsoil[2],             # T_soil1: 第一层土壤温度 [°C]
+    Tsoil[1],             # T_soil0:
     Tsnow_p, Tsnow_c; kstep, pressure)
 
-  state.Tsoil_c[1] = T_soil0 # 更新 soil 的当前温度状态
+  fix_Tsoil || (state.Tsoil_c[1] = T_soil0) # 更新 soil 的当前温度状态
   return G
 end

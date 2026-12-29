@@ -54,6 +54,7 @@ using BEPS.clang
 # include("beps_inter_prg.jl")
 include("beps_main.jl")
 include("beps_modern.jl")
+include("irrigation.jl")
 include("ultilize.jl")
 include("SoilWater.jl")
 include("Optim.jl")

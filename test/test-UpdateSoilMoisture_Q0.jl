@@ -9,6 +9,64 @@ using BEPS, Test
     st, ps
   end
 
+  @testset "Calibration initial state uses each layer's saturation" begin
+    ps = ParamBEPS("CRO", "loam")
+    met = MetSeries(; ntime=1, Tair=[20.0])
+    h = ps.hydraulic
+    n = ps.N
+    h.θ_sat[1:4] .= (0.49, 0.26, 0.27, 0.28)
+    h.ψ_sat .= -11.0
+    h.b .= 4.5
+    # Effective conductivity from the loam calibration's exponential profile.
+    z_cm = cumsum(h.dz_cm) .- h.dz_cm ./ 2
+    h.K_sat .= 1.4046046105794279 .* exp.(-0.011839951366159064 .* z_cm)
+    for i in 1:n
+      h.layers[i] = h.profile[i]
+    end
+
+    st = InitState0(ps, met)
+    @test st.θ[1:n] ≈ [0.3136, 0.208, 0.2268, 0.2464, 0.42596]
+    @test all(h.θ_res .<= st.θ[1:n] .<= h.θ_sat)
+    @test st.θ_prev == st.θ
+    @test st.ψ[1:n] ≈ h.ψ_sat .* (st.θ[1:n] ./ h.θ_sat) .^ (-h.b)
+    @test st.ψ_prev == st.ψ
+
+    storage_mm(s) = 1000 * (sum(s.θ[i] * s.dz[i] for i in 1:n) + s.z_water)
+    dt = 360.0  # [s]
+    for (pond, rain, uptake) in ((0.0, 0.0, 0.0), (2e-4, 5e-7, 1e-8))
+      step = deepcopy(st)
+      step.z_water = pond
+      step.r_rain_g = rain
+      step.ETi[1:n] .= uptake
+      before = storage_mm(step)
+      UpdateSoilMoisture(step, ps, dt; SolveSM_fn=SolveSM_Bonan)
+
+      input_mm = 1000 * dt * rain
+      output_mm = 1000 * dt * (step.runoff + sum(step.ETi[1:n])) + step.K[n] * dt / 360
+      # The old dry step loses 77.73 mm. Bonan's unsaturated head-based step
+      # linearizes storage, leaving about 0.00256 mm from nonlinear retention.
+      @test storage_mm(step) - before ≈ input_mm - output_mm atol=0.01
+    end
+  end
+
+  @testset "Homogeneous initialization and physical bounds" begin
+    met = MetSeries(; ntime=1, Tair=[20.0])
+    ps = ParamBEPS("CRO", "loam")
+    legacy, _ = setup(ps; θ0=0.8 * ps.hydraulic.θ_sat[1])
+    st = InitState0(ps, met)
+    @test st.θ == legacy.θ
+    @test st.Tsoil_c == legacy.Tsoil_c
+    @test st.ice_ratio == legacy.ice_ratio
+
+    clay = ParamBEPS("CRO", "silty_clay_loam")
+    @test InitState0(clay, met).θ[1] == clay.hydraulic.θ_res[1]
+    for (θ_res, θ_sat) in ((0.27, 0.25), (0.27, 0.27), (-0.01, 0.45), (0.12, 1.01), (0.12, NaN))
+      ps.hydraulic.θ_res[2] = θ_res
+      ps.hydraulic.θ_sat[2] = θ_sat
+      @test_throws ArgumentError InitState0(ps, met)
+    end
+  end
+
   # ── 1. 基本冒烟测试：确保不崩溃 ─────────────────────────────────────────
   @testset "No crash, correct output shape" begin
     st, ps = make_state()

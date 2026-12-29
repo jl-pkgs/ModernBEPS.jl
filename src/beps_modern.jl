@@ -11,11 +11,14 @@ Run BEPS simulation using the modern `ParamBEPS + StateBEPS` API.
 - `state`       : `StateBEPS` initial state (copied internally, external value unchanged)
 - `lon`, `lat`  : longitude and latitude [°]
 - `pressure`    : surface air pressure [kPa], scalar or hourly vector (default 101.325)
+- `field_capacity`: optional soil water content [m³ m⁻³] for a linear stress ramp
+                    from wilting to half the available water. Omit for matric stress.
 - `clumping`    : optional canopy clumping-index override; defaults to `ps.veg.Ω`
-- `SM_obs`      : observed soil moisture [m³/m³], `nlayer × ntime` matrix; when provided,
-                  `UpdateSoilMoisture` is skipped and each hourly θ is prescribed from data
-- `TS_obs`   : observed soil temperature [°C], `nlayer × ntime` matrix; when provided,
-                  `UpdateHeatFlux` skips Tsoil update, ice_ratio still updated from obs temps
+- `SM_obs`      : hourly soil moisture [m³/m³], `nlayer × ntime` matrix. Prescribing θ
+                  updates pressure head ψ [cm] and skips the soil water solver.
+- `TS_obs`      : hourly soil temperature [°C], `nlayer × ntime` matrix. Prescribed
+                  temperatures drive all substeps. Ice fraction follows `get_ice_ratio`
+                  (zero for dry layers) without changing the prescribed temperatures.
 - `VARS_STATE` : state variables to save (default `DEFAULT_STATE_EXPORT`)
 - `VARS_CACHE` : `LeafCache` variables to save (default `DEFAULT_CACHE_EXPORT`)
 - `legacy_temperature_bounds`: retain calibrated leaf-temperature bounds `[-3, +5]°C`
@@ -94,6 +97,8 @@ function simulate(forcing::MetSeries, lai::Vector, dates::AbstractVector;
 
   fix_sm = SM_obs !== nothing
   fix_Tsoil = TS_obs !== nothing
+  fix_Tsoil && size(TS_obs) != (state.n_layer, ntime) &&
+    throw(DimensionMismatch("TS_obs must have size (state.n_layer, forcing.ntime)"))
 
   Ω = FT(isnothing(clumping) ? ps.veg.Ω : clumping)
   0 < Ω <= 1 || throw(ArgumentError("clumping must be within (0, 1], got $Ω"))
@@ -103,11 +108,15 @@ function simulate(forcing::MetSeries, lai::Vector, dates::AbstractVector;
 
     if fix_sm
       state.θ_prev .= state.θ
-      state.θ[1:5] .= @view SM_obs[:, i]
+      state.θ[1:ps.N] .= @view SM_obs[:, i]
+      fix_Tsoil || _rescale_ice_ratio!(state)
+      profile = ps.hydraulic.profile
+      for j in 1:ps.N
+        state.ψ[j] = ModelParams.Retention_ψ(state.θ[j], profile[j])
+      end
     end
     if fix_Tsoil
-      state.Tsoil_p .= state.Tsoil_c
-      state.Tsoil_c[1:5] .= @view TS_obs[:, i]
+      state.Tsoil_c[1:state.n_layer] .= @view TS_obs[:, i]
     end
 
     fill_met!(met, forcing, i) # 驱动数据

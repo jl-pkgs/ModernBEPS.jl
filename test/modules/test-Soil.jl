@@ -9,13 +9,14 @@ function Base.getindex(x::Union{Soil,Soil_c}, i::Integer)
   getfield(x, names[i])
 end
 
-function is_soil_equal(p_jl, p_c; tol=1e-7, verbose=false)
+function is_soil_equal(p_jl, p_c; tol=1e-7, verbose=false, check_ice_ratio=true)
   names_c = fieldnames(typeof(p_c))
   names_skip = [:θb, :ψb, :θ_vfc]
 
   for name_c in names_c
     @test hasfield(typeof(p_jl), name_c)
     name_c in names_skip && continue
+    name_c == :ice_ratio && !check_ice_ratio && continue
 
     x_jl = getfield(p_jl, name_c)
     x_c = getfield(p_c, name_c)
@@ -113,7 +114,7 @@ end
 end
 
 
-@testset "Init_Soil_var" begin
+@testset "Init_Soil_var" for surface_flux in (0.0, 50.0)
   p_jl, p_c = init_soil()
   funs = [
     UpdateThermal_Cv,
@@ -126,12 +127,40 @@ end
     fun(p_c)
   end
 
+  layers = 1:p_jl.n_layer
+  (; θ, dz, ice_ratio, Cv, G) = p_jl
+  ice_before = 1000 .* dz .* θ .* ice_ratio  # [kg m⁻²]
   UpdateSoilMoisture(p_jl, kstep)
   UpdateSoilMoisture(p_c, kstep)
 
-  UpdateHeatFlux(p_jl, 20.0, 3600.0)
-  UpdateHeatFlux(p_c, 20.0, 3600.0)
-  is_soil_equal(p_jl, p_c; tol=1e-7, verbose=true)
+  # 输水不搬运冰；排水后冰储量不能超过该层剩余总水量。
+  water = 1000 .* dz .* θ  # [kg m⁻²]
+  ice = min.(ice_before, water)
+  @test ice_ratio[layers] ≈ ice[layers] ./ water[layers]
+
+  # 原算例无相变；增加 50 W m⁻² 的地表热通量使首层部分融化。
+  G[1] = surface_flux
+  p_c.G = Base.setindex(p_c.G, surface_flux, 1)
+  T0 = p_jl.Tsoil_p[layers]
+  dt = 3600.0  # [s]
+  UpdateHeatFlux(p_jl, 20.0, dt)
+  UpdateHeatFlux(p_c, 20.0, dt)
+
+  # C 热步重复稀释冰比例。无相变层核对冰储量，融化层核对显热与潜热收支。
+  is_soil_equal(p_jl, p_c; tol=1e-7, verbose=true, check_ice_ratio=false)
+  Lf = 3.34e5  # [J kg⁻¹]
+  for i in layers
+    ice_after = water[i] * ice_ratio[i]
+    if surface_flux > 0 && i == 1
+      @test 0 < ice_after < ice[i]
+      @test p_jl.Tsoil_c[i] == 0.0
+      heat = (G[i] - G[i+1]) * dt  # [J m⁻²]
+      sensible = Cv[i] * dz[i] * (0.0 - T0[i])
+      @test heat ≈ sensible + Lf * (ice[i] - ice_after)
+    else
+      @test ice_after ≈ ice[i]
+    end
+  end
 end
 
 

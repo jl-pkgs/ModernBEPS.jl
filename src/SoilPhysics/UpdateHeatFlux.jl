@@ -1,19 +1,24 @@
-# Function to update soil heat flux
-function UpdateHeatFlux(st::S, Tair_annual_mean::Float64, period_in_seconds::Float64;
-  fix_Tsoil::Bool=false) where {S<:Union{StateBEPS,Soil}}
-
-  (; G, Tsoil_c, Tsoil_p, κ, dz) = st
+# Conductive fluxes below the surface; G[1] comes from the surface energy balance.
+function _soil_heat_flux!(st, Tsoil, Tair_annual_mean)
+  (; G, κ, dz) = st
   n = st.n_layer
-
   # TODO: i may have bug
   @inbounds for i in 2:n+1
     if i <= n
-      G[i] = 2(Tsoil_p[i-1] - Tsoil_p[i]) / (dz[i-1] / κ[i-1] + dz[i] / κ[i])
+      G[i] = 2(Tsoil[i-1] - Tsoil[i]) / (dz[i-1] / κ[i-1] + dz[i] / κ[i])
     else
-      G[i] = κ[i-1] * (Tsoil_p[i-1] - Tair_annual_mean) / (DEPTH_F + dz[i-1] * 0.5)
+      G[i] = κ[i-1] * (Tsoil[i-1] - Tair_annual_mean) / (DEPTH_F + dz[i-1] * 0.5)
     end
     G[i] = clamp(G[i], -200, 200)
   end
+end
+
+function UpdateHeatFlux(st::S, Tair_annual_mean::Float64, period_in_seconds::Float64;
+  fix_Tsoil::Bool=false) where {S<:Union{StateBEPS,Soil}}
+
+  (; G, Tsoil_c, Tsoil_p, dz) = st
+  n = st.n_layer
+  _soil_heat_flux!(st, fix_Tsoil ? Tsoil_c : Tsoil_p, Tair_annual_mean)
 
   source = 0.0
   if !fix_Tsoil
@@ -23,7 +28,7 @@ function UpdateHeatFlux(st::S, Tair_annual_mean::Float64, period_in_seconds::Flo
     end
   end
 
-  Update_ice_ratio(st)       # 冻融状态依赖观测温度，始终更新
+  Update_ice_ratio(st; fix_Tsoil)
   Tsoil_p[1:n] .= Tsoil_c[1:n]
 end
 
@@ -47,29 +52,28 @@ UpdateThermal_Cv(p::Soil) = UpdateThermal_Cv(p, p)
 
 # Function to update the frozen status of each soil
 # 旧版本：兼容 Soil 结构体
-function Update_ice_ratio(st::S) where {S<:Union{StateBEPS,Soil}}
-  (; dz, θ, θ_prev, Tsoil_c, Tsoil_p, ice_ratio, Cv) = st
+function Update_ice_ratio(st::S; fix_Tsoil::Bool=false) where {S<:Union{StateBEPS,Soil}}
+  (; dz, θ, Tsoil_c, Tsoil_p, ice_ratio, Cv) = st
   Lf0 = 3.34 * 100000  # latent heat of fusion (liquid: solid) at 0C
-  # 会不会这里出错了
   @inbounds for i in 1:st.n_layer
-    # starting to freeze
-    if Tsoil_p[i] >= 0.0 && Tsoil_c[i] < 0.0 && ice_ratio[i] < 1.0
+    if θ[i] <= 0
+      ice_ratio[i] = 0.0
+    elseif fix_Tsoil
+      # Prescribed temperatures determine phase directly, without latent-heat feedback.
+      ice_ratio[i] = get_ice_ratio(Tsoil_c[i])
+    elseif Tsoil_p[i] >= 0.0 && Tsoil_c[i] < 0.0 && ice_ratio[i] < 1.0
+      # starting to freeze
       Gsf = (0.0 - Tsoil_c[i]) * Cv[i] * dz[i]
       ice_ratio[i] += Gsf / Lf0 / 1000.0 / (θ[i] * dz[i])
       ice_ratio[i] = min(1.0, ice_ratio[i])
-
       Tsoil_c[i] = 0.0
-      # starting to melt
     elseif Tsoil_p[i] <= 0.0 && Tsoil_c[i] > 0.0 && ice_ratio[i] > 0.0
+      # starting to melt
       Gsm = (Tsoil_c[i] - 0.0) * Cv[i] * dz[i]
       ice_ratio[i] -= Gsm / Lf0 / 1000.0 / (θ[i] * dz[i])
       ice_ratio[i] = max(0.0, ice_ratio[i])
-
       Tsoil_c[i] = 0.0
     end
-
-    ice_ratio[i] *= θ_prev[i] / θ[i]
-    ice_ratio[i] = min(1.0, ice_ratio[i])
   end
 end
 

@@ -7,16 +7,25 @@ include("check_forcing.jl")
 
 function InitState0(model::ParamBEPS{FT}, forcing::MetSeries{FT}) where {FT<:AbstractFloat}
   Ta = forcing.Tair[1]
-  Tsoil0 = Ta
-  θ0 = model.hydraulic.θ_sat[1] * 0.8  # 初始化为田间持水量（避免低于凋萎含水量）
-  z_snow0 = 0.0
-  BEPS._init_state(model, Tsoil0, Ta, θ0, z_snow0) # state
+  (; θ_res, θ_sat, ψ_sat, b) = model.hydraulic
+  st = BEPS._init_state(model, Ta, Ta, 0.0, 0.0)
+  for i in 1:model.N
+    0 <= θ_res[i] < θ_sat[i] <= 1 ||
+      throw(ArgumentError("layer $i requires 0 ≤ θ_res < θ_sat ≤ 1"))
+    # Keep the 80% saturation baseline without starting below wilting point.
+    θ = _SOIL_MOISTURE_DEPTH_FACTORS[i] * (0.8 * θ_sat[i])
+    θ = clamp(θ, θ_res[i], θ_sat[i])
+    st.θ[i] = st.θ_prev[i] = θ
+    # Match the matric head used by BEPS water stress on the first substep.
+    st.ψ[i] = st.ψ_prev[i] = cal_ψ(θ, Float64(θ_sat[i]), Float64(ψ_sat[i]), Float64(b[i]))
+  end
+  st
 end
 
 
 function predict(theta::Vector{FT}, model::ParamBEPS{FT},
   forcing::MetSeries{FT}, lai::Vector{FT}, dates_UTC::Vector{DateTime};
-  paths, lon::FT, lat::FT, SolveSM_fn=SolveSM_BEPS) where {FT<:AbstractFloat}
+  paths, lon::FT, lat::FT, site="", SolveSM_fn=SolveSM_BEPS) where {FT<:AbstractFloat}
 
   model = deepcopy(model)
   params = parameters(model; paths)
@@ -24,8 +33,8 @@ function predict(theta::Vector{FT}, model::ParamBEPS{FT},
   BEPS.update!(model, paths, theta)
 
   state = InitState0(model, forcing)
-  df_fluxes, df_ET, states, caches = simulate(forcing, lai, dates_UTC;
-    ps=model, state, lon, lat, SolveSM_fn)
+  df_fluxes, df_ET, states, caches = simulate_site(forcing, lai, dates_UTC;
+    ps=model, state, lon, lat, site, SolveSM_fn)
 
   BEPS.update!(model, paths, theta_prev) # 恢复原参数值
   df_fluxes, df_ET, states, caches
@@ -34,10 +43,10 @@ end
 function goodness(theta::Vector{FT}, model::ParamBEPS{FT},
   forcing::MetSeries{FT}, lai::Vector{FT}, dates_UTC::Vector{DateTime};
   paths, lon::FT, lat::FT, depths_SM::Vector{FT}, depths_TS::Vector{FT}, FluxDay::DataFrame,
-  SolveSM_fn=SolveSM_BEPS, ignored...) where {FT<:AbstractFloat}
+  site="", SolveSM_fn=SolveSM_BEPS, ignored...) where {FT<:AbstractFloat}
 
   df_fluxes, df_ET, states, caches = predict(theta, model, forcing, lai, dates_UTC;
-    paths, lon, lat, SolveSM_fn)
+    paths, lon, lat, site, SolveSM_fn)
 
   dates_local = dates_UTC .+ Hour(8) # [UTC] -> [local]
   gof, data_sim, data_obs = BEPS_GOF(df_fluxes, states, dates_local, FluxDay;
