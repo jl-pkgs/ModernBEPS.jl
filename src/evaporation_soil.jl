@@ -1,3 +1,14 @@
+# 裸土表面水汽阻力 [s m⁻¹]。原蒸发公式与无雪地表联立解共用。
+function soil_vapour_resistance(swc, porosity, field_capacity, wilting)
+  if isnothing(field_capacity)
+    return 4.0 * exp(8.2 - 4.2 * swc / porosity)
+  end
+  wilting < field_capacity <= porosity ||
+    throw(ArgumentError("soil_evap_fc must be above wilting and at most saturation"))
+  wet = clamp((swc - wilting) / (field_capacity - wilting), 0.0, 1.0)
+  4.0 * exp(8.2 - 4.2 * wet)
+end
+
 """
 # Return
 - `Ewater`: evaporation from water
@@ -11,13 +22,13 @@ function evaporation_soil_jl(Tair::FT, Tg::FT, RH::FT, Rn_g::FT, Gheat_g::FT,
   # z_water::Ref{FT}, z_snow::Ref{FT},
   mass_water_g::FT, mass_snow::Layer3{FT},
   ρ_snow::FT, swc_g::FT, porosity_g::FT;
-  kstep=360.0, pressure::FT=FT(101.325)) where {FT<:Real}
+  kstep=360.0, pressure::FT=FT(101.325), soil_evap_fc=nothing, wilting=zero(FT)) where {FT<:Real}
 
   met = meteo_pack_jl(Tg, RH; pressure)
   (; ρₐ, cp, VPD, Δ, γ) = met
   λ = cal_lambda(Tair) #
 
-  Gwater_g = 1.0 / (4.0 * exp(8.2 - 4.2 * swc_g / porosity_g))
+  Gwater_g = 1.0 / soil_vapour_resistance(swc_g, porosity_g, soil_evap_fc, wilting)
 
   perc_snow.g = z_snow > 0.02 ? 1.0 : mass_snow.g / (0.025 * ρ_snow)
   perc_snow.g = clamp(perc_snow.g, 0.0, 1.0)

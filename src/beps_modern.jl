@@ -9,10 +9,37 @@ Run BEPS simulation using the modern `ParamBEPS + StateBEPS` API.
 - `dates`       : `DateTime` vector matching `forcing` length
 - `ps`          : `ParamBEPS` model parameters
 - `state`       : `StateBEPS` initial state (copied internally, external value unchanged)
+- `SolveSM_fn`  : `SolveSM_BonanConservative` by default. Use `SolveSM_Bonan` for the legacy pressure step or `SolveSM_BEPS` for the original explicit solver.
+  `simulate` does not enable automatic irrigation. `SM_obs` bypasses the soil solver.
+- `soil_observer` : optional `f(state, dt_seconds)` after each soil update. Read the state in place
+  without changing or retaining it. In irrigated runs `state.inf` excludes `et.irrigation_mm`.
 - `lon`, `lat`  : longitude and latitude [°]
 - `pressure`    : surface air pressure [kPa], scalar or hourly vector (default 101.325)
+- `sai`         : daily (overstory, understory) stem area indices [m² m⁻²], aligned
+                  with `lai`. Omit to retain 20% of each layer's maximum LAI.
+- `ponding_mm`: optional daily surface-water management, one named tuple per LAI
+                day, with `0 ≤ trigger ≤ target ≤ capacity` [mm]. A zero capacity
+                uses normal drainage. With a positive capacity, retain excess
+                water after infiltration and discharge only overflow. On the first
+                hour of each LAI day, refill below the trigger to the target
+                if snow-free and unfrozen. The ET table reports gross surface
+                input as `pond_fill_mm` [mm per hour]. No standing-water heat
+                storage or heat import is included. See the paddy sensitivity study.
+- `snow_phase`: apply latent heat to the active snow layer above 2 cm and
+                retain its post-melt temperature (default false). Use `:conductive`
+                to also exchange heat at the snow–soil interface for depths >5 cm.
+- `soil_evap_fc`: optional surface field capacity [m³ m⁻³]. Scale soil evaporation
+                  resistance by available water instead of saturation. Independent
+                  of root stress and the soil water solver.
 - `field_capacity`: optional soil water content [m³ m⁻³] for a linear stress ramp
                     from wilting to half the available water. Omit for matric stress.
+- `root_availability`: optional Campbell thresholds from `BEPS.root_availability(ps)`
+                       for redistributing transpiration among soil layers.
+- `root_stress_mask`: optional daily Boolean vector, aligned with `lai`. On true
+                      days use the redistributed uptake weights for canopy stress
+                      as well. Requires `root_availability`; omitted by default.
+- `couple_leaf_area`: weight stomatal water loss by green area in the leaf energy
+                      iteration, retaining wet exchange on all plant area (default false).
 - `clumping`    : optional canopy clumping-index override; defaults to `ps.veg.Ω`
 - `SM_obs`      : hourly soil moisture [m³/m³], `nlayer × ntime` matrix. Prescribing θ
                   updates pressure head ψ [cm] and skips the soil water solver.
@@ -23,10 +50,19 @@ Run BEPS simulation using the modern `ParamBEPS + StateBEPS` API.
 - `VARS_CACHE` : `LeafCache` variables to save (default `DEFAULT_CACHE_EXPORT`)
 - `legacy_temperature_bounds`: retain calibrated leaf-temperature bounds `[-3, +5]°C`
                                (default `true`); `false` enables damped unconstrained updates
-- `relaxation` : damping factor used when `legacy_temperature_bounds=false` (default `0.5`)
+- `relaxation` : damping factor for the air node, implicit leaf updates and unbounded
+                 sequential leaf updates (default `0.5`)
 - `max_temperature_step`: trust-region limit per leaf-temperature update [°C] (default `5`)
 - `ground_skin`: close the snow-free surface energy balance against the centre
-                 of soil layer 1, without a separate skin heat store (default `false`)
+                 of soil layer 1, without a separate skin heat store (default `false`).
+  `:coupled` requires `canopy_air_node=:implicit` and joins the snow-free skin
+  temperature and evaporation to the canopy air balances at `heat_node`. Pond evaporation
+  is limited by the water present at the start of the substep. Snow keeps the original
+  surface solver. With `couple_ground_longwave=true`, the snow-free skin also feeds
+  back to longwave radiation during iteration.
+- `solar_midpoint`: use the centre of each hourly interval for solar geometry when
+                    UTC timestamps denote its start. Leaves meteorological values,
+                    LAI day boundaries and output timestamps unchanged (default `false`).
 - `conserve_shortwave`: partition the incident beam and diffuse flux once across
                         both plant layers and the ground (default `false`)
 - `scatter_shortwave`: redistribute intercepted beam within each plant layer;
@@ -36,25 +72,65 @@ Run BEPS simulation using the modern `ParamBEPS + StateBEPS` API.
 - `mean_fluxes`: average radiation, heat, water and carbon rates over equal substeps
                  instead of using the last one; state and cache stay instantaneous
                  (default `false`)
+- `heat_observer`: optional callback on each substep sampled for output (all substeps
+  with `mean_fluxes=true`, otherwise the final one). Receives an immutable snapshot
+  with iteration count and convergence, heat fluxes [W m⁻²], canopy temperature [°C],
+  vapour pressure [kPa], and the `:moist` inputs and solution when applicable.
+  `H_leaves`, `H_surface` and `H_can_air` precede the shared diagnostic.
+  When `surface_coupled` is true, `H_can_air` also includes surface exchange.
+  `Ho`, `Hu`, `Hg` and `H_top` refer to the output. Absent nodes have value `nothing`.
+- `couple_momentum`: update friction velocity and Monin–Obukhov stability
+                    together for the aerodynamic path (experimental, default
+                    `false`). Leaf boundary resistances keep the neutral profile.
+- `secant_momentum`: damp oscillations of the H input to stability with a
+                    bounded secant step. Requires `couple_momentum=true` and
+                    `canopy_air_node=:implicit`. Also checks the unrelaxed H
+                    residual against max(0.1 W m⁻², ρ cp atol / R_air).
+- `ground_resistance`: apply `ra_g_min` [s m⁻¹] as the minimum for the full
+  ground-to-reference path (`:total`, default) or only the segment below
+  the understory (`:lower`). With `:series` it is an added resistance
+  at the ground surface. All use the original calm-wind fallback.
+- `longwave_transfer`: `:legacy` retains the original longwave partition. The optional
+                       two-layer diffuse calculation conserves longwave energy,
+                       including interlayer reflections. `:leaf` uses green leaf
+                       area for attenuation and `:plant` includes stems.
 - `couple_ground_longwave`: use the previous substep surface temperature in ground
                             longwave radiation (experimental; default `false`)
 - `canopy_aerodynamic_resistance_share`: fraction of canopy area sharing aerodynamic
                                           resistance (experimental; default `0`)
-- `canopy_air_node`: solve one canopy-air temperature and vapour-pressure node
-                      (experimental; default `false`)
-- `shared_heat_diagnostic`: diagnose leaf and ground sensible heat through one
-                            steady canopy-air node. Requires `canopy_air_node=true`;
-                            leaves prognostic state, ET and GPP unchanged (default `false`).
+- `canopy_air_node` (experimental): `false` (default) uses reference air, `true`
+  iterates canopy temperature and vapour pressure sequentially. `:implicit` solves the
+  two balances together with four leaf temperatures at each iteration. It uses LAI
+  for transpiration and PAI for heat and interception regardless of `couple_leaf_area`.
+  It can change ET, GPP and soil state. Use `maxn=40` for a tighter iteration
+  check than the historical ten iterations, and monitor `converged` with `heat_observer`.
+- `coupled_leaf_gas` (experimental, default `false`): with `canopy_air_node=:implicit`,
+  evaluate photosynthetic rates at each leaf temperature. Solve dry-leaf surface
+  humidity, conductance and assimilation at a common intercellular CO₂ concentration
+  for all rate limitations on that leaf. This changes ET, GPP and soil state.
+- `shared_heat_diagnostic`: diagnose H at one steady leaf–ground air node (default
+  `false`). Requires `canopy_air_node=true` or `:implicit`. The diagnostic itself
+  leaves the prognostic state, ET, GPP and net radiation unchanged.
 - `heat_node`: place the shared diagnostic node at `:overstory` (default),
-               `:understory`, or the interlayer resistance `:midpoint`.
-               Total ground-to-reference resistance is unchanged.
-- `leaf_heat_response`: keep layer temperatures fixed (`:fixed`, default), or
-                        diagnose one linearized energy step at the shared node
-                        with the solver's relaxation (`:relaxed`) or without damping
-                        (`:full`). Neither step updates model state or water fluxes.
+  `:understory`, or the interlayer resistance `:midpoint`. The experimental
+  `:distributed` node averages the exponential resistance profile assuming
+  uniform heat sources between canopy heights. It avoids placing the air
+  node at the soil surface when `z_canopy_u == 0`. All four options retain
+  the total wind-driven resistance from the ground to the reference height.
+- `leaf_heat_response`: `:fixed` (default) holds leaf temperatures fixed.
+  `:relaxed` and `:full` make a damped or full linearized layer temperature update.
+  `:moist` solves temperature and vapour pressure with sunlit and shaded leaves
+  in each layer and a fixed ground evaporation rate. It respects
+  `legacy_temperature_bounds` and limits vapour pressure to saturation.
+  Temperature limits may leave a leaf energy residual. The reconstructed latent
+  flux is internal to the H diagnostic and does not replace the model's LH.
+  Both `:implicit` and `:moist` use the greater of wind-driven and buoyant exchange
+  at their respective nodes. Only the common path changes. The `:moist` diagnostic
+  solves the effective resistance using its own virtual temperature difference.
 
 Aerodynamic calibration parameters are managed by `ModelParams` under
-`ps.veg`: `kB_inv`, `rb_scale`, and `ra_g_min`.
+`ps.veg`: `kB_inv`, `rb_scale`, `ra_g_min`, and `b_free` (natural convection,
+rough-surface default 0.0038 m s⁻¹ K⁻¹ᐟ³, experimental nodes only).
 
 # Returns
 `(df_flux, df_ET, states, caches)` — hourly flux DataFrames, a `StateSeries`,
@@ -65,9 +141,11 @@ function simulate(forcing::MetSeries, lai::Vector, dates::AbstractVector;
   lon::FT=120.0, lat::FT=20.0,
   pressure::Union{Real, AbstractVector}=101.325,
   clumping::Union{Nothing, Real}=nothing,
+  sai::Union{Nothing, AbstractVector{NTuple{2,FT}}}=nothing,
   kstep::Float64=360.0,
   fix_snowpack=true, fix_annual_Ta=true,
-  SolveSM_fn=SolveSM_BEPS,
+  SolveSM_fn=DEFAULT_SM_SOLVER, ponding_mm=nothing,
+  root_availability=nothing, root_stress_mask::Union{Nothing,AbstractVector{Bool}}=nothing,
   SM_obs::Union{Nothing, AbstractMatrix}=nothing,
   TS_obs::Union{Nothing, AbstractMatrix}=nothing,
   VARS_STATE::Vector{Symbol}=DEFAULT_STATE_EXPORT,
@@ -82,6 +160,28 @@ function simulate(forcing::MetSeries, lai::Vector, dates::AbstractVector;
   ntime = forcing.ntime
   pressure isa AbstractVector && length(pressure) != ntime &&
     throw(DimensionMismatch("pressure length must equal forcing.ntime"))
+  if !isnothing(root_stress_mask)
+    isnothing(root_availability) && throw(ArgumentError("root_stress_mask requires root_availability"))
+    length(root_stress_mask) == length(lai) ||
+      throw(DimensionMismatch("root_stress_mask must match daily lai"))
+  end
+  if !isnothing(sai)
+    length(sai) == length(lai) || throw(DimensionMismatch("sai must match daily lai"))
+    all(pair -> all(x -> isfinite(x) && x >= 0, pair), sai) ||
+      throw(ArgumentError("stem areas must be finite and nonnegative"))
+  end
+  pond_fill = if !isnothing(ponding_mm)
+    isnothing(SM_obs) || throw(ArgumentError("ponding_mm requires simulated soil moisture"))
+    length(ponding_mm) == length(lai) == cld(ntime, 24) && length(dates) == ntime ||
+      throw(DimensionMismatch("ponding_mm must match daily LAI and hourly forcing"))
+    all(i -> dates[i] - dates[i-1] == Hour(1), 2:ntime) ||
+      throw(ArgumentError("ponding_mm requires continuous hourly forcing"))
+    for rule in ponding_mm
+      0 <= rule.trigger <= rule.target <= rule.capacity && isfinite(rule.capacity) ||
+        throw(ArgumentError("expected 0 ≤ trigger ≤ target ≤ capacity [mm]"))
+    end
+    zeros(FT, ntime)
+  end
   fluxes = FluxSeries(; ntime)
   fluxes_ET = ETSeries(; ntime)
 
@@ -126,17 +226,30 @@ function simulate(forcing::MetSeries, lai::Vector, dates::AbstractVector;
     pressure_i = FT(pressure isa Real ? pressure : pressure[i])
     20 <= pressure_i <= 120 || throw(ArgumentError(
       "pressure must be in kPa and within [20, 120], got $pressure_i"))
+    pond_capacity = 0.0  # [m]
+    if !isnothing(ponding_mm)
+      rule = ponding_mm[k]
+      pond_capacity = rule.capacity / 1000
+      if mod(i - 1, 24) == 0 && state.z_water < rule.trigger / 1000 &&
+         state.z_snow <= 0 && state.Tsoil_c[1] > 0
+        pond_fill[i] = rule.target - 1000 * state.z_water
+        state.z_water = rule.target / 1000
+      end
+    end
     inter_prg_jl(jday, hour, lon, lat, _lai, Ω,
       met, ps, state, mid_flux, mid_ET, cache; kstep,
-      fix_snowpack, fix_annual_Ta, Ta_annual, fix_sm, fix_Tsoil,
-      pressure=pressure_i, SolveSM_fn, kw...)
+      fix_snowpack, fix_annual_Ta, Ta_annual, fix_sm, fix_Tsoil, root_availability, pond_capacity,
+      couple_root_stress=!isnothing(root_stress_mask) && root_stress_mask[k],
+      pressure=pressure_i, sai=isnothing(sai) ? nothing : sai[k], SolveSM_fn, kw...)
 
     fluxes[i] = mid_flux
     fluxes_ET[i] = mid_ET
     save_state!(states, state, i, SF, VF)
     save_cache!(caches, cache, i, CF)
   end
-  DataFrame(fluxes), DataFrame(fluxes_ET), states, caches
+  et = DataFrame(fluxes_ET)
+  isnothing(pond_fill) || (et.pond_fill_mm = pond_fill)
+  DataFrame(fluxes), et, states, caches
 end
 
 beps_modern(args...; kwargs...) = simulate(args...; kwargs...)

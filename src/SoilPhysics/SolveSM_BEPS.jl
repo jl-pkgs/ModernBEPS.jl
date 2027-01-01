@@ -1,10 +1,19 @@
-function SolveSM_BEPS(st::S, ps::P, inf::Float64, kstep::Float64) where {
+"""
+    SolveSM_BEPS(st, ps, inf, kstep; on_clip=nothing)
+
+显式土壤水求解。可用 `on_clip(i, ΔS, Δt)` 记录每个自适应子步的限幅，
+其中 i 为土层编号，ΔS 为限幅造成的有符号储量变化 [mm]，Δt 为子步长度 [s]。
+仅在限幅改变含水量时调用。观测器不改变入渗量或求解结果。
+"""
+function SolveSM_BEPS(st::S, ps::P, inf::Float64, kstep::Float64; on_clip=nothing) where {
   S<:Union{StateBEPS,Soil},P<:Union{ParamBEPS,Soil}}
 
   n = st.n_layer
   (; θ_sat, K_sat, ψ_sat, b, θ_res) = get_hydraulic(ps)
   (; dz, f_water, Kavg, Kmid, ψ, θ, ETi, r_waterflow) = st
 
+  st.inf = inf  # [cm h⁻¹] 显式方案按传入量扣水，直接调用也要记录入渗。
+  r_waterflow[n] = 0.0  # 零通量底边界，不沿用 Bonan 的自由排水。
   total_t, max_Fb = 0.0, 0.0
   @inbounds while total_t < kstep
     # 为了解决相互依赖的关系，循环寻找稳态
@@ -34,7 +43,6 @@ function SolveSM_BEPS(st::S, ps::P, inf::Float64, kstep::Float64) where {
       r_waterflow[i] = Q
       max_Fb = max(max_Fb, abs(Q))
     end
-    # p.r_waterflow[n] = 0
 
     Δt = guess_step(max_Fb) # this_step
     total_t += Δt
@@ -48,7 +56,11 @@ function SolveSM_BEPS(st::S, ps::P, inf::Float64, kstep::Float64) where {
       else
         θ[i] += ((r_waterflow[i-1] - r_waterflow[i]) / 360000.0 - ETi[i]) * Δt / dz[i]
       end
-      θ[i] = clamp(θ[i], θ_res[i], θ_sat[i])
+      trial = θ[i]
+      θ[i] = clamp(trial, θ_res[i], θ_sat[i])
+      if !isnothing(on_clip) && θ[i] != trial
+        on_clip(i, (θ[i] - trial) * dz[i] * 1000, Δt)
+      end
     end
   end
 end

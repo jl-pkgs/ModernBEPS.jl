@@ -179,9 +179,11 @@ function netRadiation_LW!(T::Layer3{FT},
   lai::Leaf,
   Ω::FT, Tair::FT, RH::FT, Rln_in::FT,
   Rns_o::FT, Rns_u::FT, Rns_g::FT,
-  Rns_Leaf::Leaf, Rnl_Leaf::Leaf, Rn_Leaf::Leaf) where {FT<:Real}
+  Rns_Leaf::Leaf, Rnl_Leaf::Leaf, Rn_Leaf::Leaf; longwave_transfer::Symbol=:legacy) where {FT<:Real}
 
-  Rnl_o, Rnl_u, Rnl_g = cal_Rln_Longwave(Tair, RH, T, lai_o, lai_u, Ω, Rln_in)
+  lo, lu = longwave_transfer === :plant ? (lai_os, lai_us) : (lai_o, lai_u)
+  Rnl_o, Rnl_u, Rnl_g = cal_Rln_Longwave(Tair, RH, T, lo, lu, Ω, Rln_in;
+    conserve=longwave_transfer !== :legacy)
 
   # 计算植被和地面的总净辐射
   Rn_o = Rns_o + Rnl_o
@@ -207,8 +209,29 @@ function netRadiation_LW!(T::Layer3{FT},
 end
 
 
+# 两层灰体的漫射长波，地面不透射。D、U 分别向下、向上 [W m⁻²]，
+# 下标 0、1、2 为冠顶、两层之间、地面。Lo、Lu、Lg 已乘发射率。
+function longwave_layers(D0, Lo, Lu, Lg, τo, τu, εo, εu, εg)
+  ao, au = εo * (1 - τo), εu * (1 - τu)
+  ro, ru, rg = (1 - εo) * (1 - τo), (1 - εu) * (1 - τu), 1 - εg
+  so, su = (1 - τo) * Lo, (1 - τu) * Lu
+  # 消去地面与林下层间的反射，写成 U1 = source + reflect * D1。
+  k = 1 / (1 - ru * rg)
+  source = su + τu * (Lg + rg * su) * k
+  reflect = ru + τu^2 * rg * k
+  D1 = (so + τo * D0 + ro * source) / (1 - ro * reflect)
+  U1 = source + reflect * D1
+  D2 = (τu * D1 + su + ru * Lg) * k
+  U2 = Lg + rg * D2
+  U0 = so + τo * U1 + ro * D0
+  net_o = ao * (D0 + U1) - 2so
+  net_u = au * (D1 + U2) - 2su
+  net_g = εg * D2 - Lg
+  (; net_o, net_u, net_g, U0, D1, U1, D2, U2)
+end
+
 function cal_Rln_Longwave(Tair::FT, RH::FT, T::Layer3{FT},
-  lai_o::FT, lai_u::FT, Ω::FT, Rln_in::FT) where {FT<:Real}
+  lai_o::FT, lai_u::FT, Ω::FT, Rln_in::FT; conserve::Bool=false) where {FT<:Real}
 
   # indicators to describe leaf distribution angles in canopy. slightly related with LAI
   cosQ_o::FT = 0.537 + 0.025 * lai_o  # Luo2018, A10, a representative zenith angle for diffuse radiation transmission
@@ -231,6 +254,11 @@ function cal_Rln_Longwave(Tair::FT, RH::FT, T::Layer3{FT},
   Rl_o = cal_Rln(ϵ_o, T.o)
   Rl_u = cal_Rln(ϵ_u, T.u)
   Rl_g = cal_Rln(ϵ_g, T.g)
+
+  if conserve
+    layers = longwave_layers(Rl_air, Rl_o, Rl_u, Rl_g, τ_o_df, τ_u_df, ϵ_o, ϵ_u, ϵ_g)
+    return layers.net_o, layers.net_u, layers.net_g
+  end
 
   Rnl_o = (ϵ_o * (Rl_air + Rl_u * (1.0 - τ_u_df) + Rl_g * τ_u_df) - 2 * Rl_o) *
           (1.0 - τ_o_df) +

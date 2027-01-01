@@ -22,6 +22,8 @@ docs/reference
 *.html
 
 # Figures
+[Ff]igures/
+[Dd]iagnostics/
 *.pdf
 .ipynb_checkpoints
 
@@ -57,3 +59,10 @@ TODO.md
 
 apps
 Hs
+
+.pi
+validate_*
+*.svg
+*.csv
+*.arrow
+Hs_*.md

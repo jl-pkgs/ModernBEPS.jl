@@ -124,6 +124,53 @@ end
 
 @inline stability_ϕh(ζ::T) where {T<:Real} = ζ > 0 ? 1 + 5 * ζ : (1 - 16 * ζ)^(-0.5)
 
+# Paulson (1970) 的积分形式。沿用热稳定函数的 16、5 与 ζ 的范围。
+@inline function stability_Ψm(ζ::T) where {T<:AbstractFloat}
+  ζ >= 0 && return -5ζ
+  x = sqrt(sqrt(1 - 16ζ))
+  2log((1 + x) / 2) + log((1 + x^2) / 2) - 2atan(x) + T(π) / 2
+end
+
+"""
+    wind_stability(ζn, r)
+
+给定用中性摩擦速度计算的 ζn = (z-d)/L 和 r = z₀ₘ/(z-d)，返回
+(修正后摩擦速度与中性值之比 q, ζ)。稳定层结只取与中性连续的分支。
+"""
+function wind_stability(ζn::T, r::T) where {T<:AbstractFloat}
+  iszero(ζn) && return (one(T), zero(T))
+  a = -log(r)
+  if ζn > 0
+    # q = 1/(1+cζ)，ζ q³ = ζn。在 ζ = 1/(2c) 折返，大于极值时取转折点。
+    c = 5(1 - r) / a
+    limit = min(one(T), inv(2c))
+    qmin = inv(1 + c * limit)
+    ζn >= limit * qmin^3 && return (qmin, limit)
+    q = (1 + 2cos(acos(clamp(1 - T(13.5) * c * ζn, -one(T), one(T))) / 3)) / 3
+    return q, ζn / q^3
+  end
+
+  # 不稳定支在 [-2,0] 单调。牛顿法同时使用两端的动量梯度。
+  lo, hi = T(-2), zero(T)
+  ζ = max(lo, ζn)
+  for _ in 1:12
+    D = a - stability_Ψm(ζ) + stability_Ψm(r * ζ)
+    q = a / D
+    f = ζ * q^3 - ζn
+    (ζ == lo && f >= 0 || abs(f) <= 8eps(T) * max(one(T), abs(ζn))) && return q, ζ
+    δϕ = inv(sqrt(sqrt(1 - 16ζ))) - inv(sqrt(sqrt(1 - 16r * ζ)))
+    step = f / (q^3 * (1 - 3δϕ / D))
+    if f > 0
+      hi = ζ
+    else
+      lo = ζ
+    end
+    ζ = lo < ζ - step < hi ? ζ - step : (lo + hi) / 2
+  end
+  q = a / (a - stability_Ψm(ζ) + stability_Ψm(r * ζ))
+  q, ζ
+end
+
 """
     ra_updateH(canopy_height_o, canopy_height_u, zh, log_zh_z0, inv_k_ustar, ustar,
       SH_o_p, n, coef_L, gamma_u, exp_u, exp_g_u)
@@ -134,7 +181,8 @@ part so the main aerodynamic function stays easier to read.
 """
 function ra_updateH(SH_o_p::FT, z_wind, canopy_height_o::FT, canopy_height_u::FT,
   ustar::FT, coef_L::FT, gamma_u::FT, exp_u::FT, exp_g_u::FT;
-  kB_inv::FT=log(FT(10.0)), ra_g_min::FT=FT(120.0))
+  kB_inv::FT=log(FT(10.0)), ra_g_min::FT=FT(120.0), couple_momentum::Bool=false,
+  ground_resistance::Symbol=:total)
 
   if !(isfinite(ustar) && ustar > 0 && isfinite(coef_L))
     return FT(200.0), FT(200.0), FT(600.0)
@@ -148,12 +196,17 @@ function ra_updateH(SH_o_p::FT, z_wind, canopy_height_o::FT, canopy_height_u::FT
   log_zh_z0h = log(zh / z0h)
 
   k = FT(0.4)
-  inv_k_ustar = inv(k * ustar)
-
   # ζ = (z-d)/L. Limit ζ, not the dimensional inverse length.
   inv_L::FT = coef_L * SH_o_p
-  ζ::FT = clamp(zh * inv_L, FT(-2.0), FT(1.0))
-  ζ0::FT = clamp(z0h * inv_L, FT(-2.0), FT(1.0))
+  if couple_momentum
+    q, ζ = wind_stability(zh * inv_L, z0m / zh)
+    ustar *= q
+    ζ0 = ζ * (z0h / zh)
+  else
+    ζ = clamp(zh * inv_L, FT(-2.0), FT(1.0))
+    ζ0 = clamp(z0h * inv_L, FT(-2.0), FT(1.0))
+  end
+  inv_k_ustar = inv(k * ustar)
 
   # Businger-Dyer integrated heat-stability correction.
   ra_neutral::FT = inv_k_ustar * log_zh_z0h
@@ -168,8 +221,17 @@ function ra_updateH(SH_o_p::FT, z_wind, canopy_height_o::FT, canopy_height_u::FT
   # kh_u = kh_o * exp(-4 * (1 - canopy_height_u / canopy_height_o))
   ra_g = canopy_height_o / (FT(4.0) * kh_o) * (exp(FT(4.0)) - exp_g_u)
   ra_g += ra_u + ra_o
-  ra_g = max(ra_g_min, ra_g) # Legacy default is 120 s/m; tunable for sensitivity tests.
+  ra_g = ground_heat_path(ground_resistance, ra_g, ra_o + ra_u, ra_g_min)
   return ra_o, ra_u, ra_g
+end
+
+# total 含地表至参考高度的整条风阻力，above 为下层冠层以上的公共段 [s m⁻¹]。
+# :lower 把下限移到地表支路，:series 将同一数值解释为附加的表面阻力。
+@inline function ground_heat_path(mode, total, above, minimum)
+  mode === :total && return max(minimum, total)
+  mode === :lower && return max(above + minimum, total)
+  mode === :series && return total + minimum
+  throw(ArgumentError("ground_resistance must be :total, :lower or :series"))
 end
 
 export safe_wind_ref

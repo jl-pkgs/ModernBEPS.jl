@@ -47,7 +47,9 @@ function cal_infiltration(θ::V, dz::V,
   frac_water::T, z_water::T, r_rain_g::T, kstep::T) where {T<:AbstractFloat,V<:AbstractVector{T}}
 
   # pdv(psi, z) = [(psi_0 + z_0) - (psi_1 + z_1)] / [z_0 - z_1] = 1 + (psi_0 - psi_1) / Δz
-  dψ_cm = -(θ_sat[1] - θ[1]) * ψ_sat[1] * b[1] / θ_sat[1]
+  # 超饱和初态的余水由求解器回排，不能计作负入渗能力。
+  deficit = max(zero(T), θ_sat[1] - θ[1])
+  dψ_cm = -deficit * ψ_sat[1] * b[1] / θ_sat[1]
   dz_cm = dz[1] * 100.0
   inf_max = frac_water * K_sat[1] * (1 + dψ_cm / dz_cm)               # [cm h-1]
   inf_wa = max((z_water / kstep + r_rain_g), 0) * 360000.0 # [m s-1] -> [cm h-1]
@@ -59,7 +61,9 @@ end
     BEPS.root_availability(ps)
 
 Precompute Campbell water contents at wilting point (15000 cm of suction) and
-field capacity (330 cm).
+field capacity (330 cm). Pass the result as `root_availability` to `simulate`
+to redistribute transpiration. Canopy stress stays native unless a daily
+`root_stress_mask` also enables coupling. Soil evaporation is not reweighted.
 """
 function root_availability(ps::ParamBEPS)
   (; θ_sat, ψ_sat, b) = ps.hydraulic
@@ -71,6 +75,40 @@ function root_availability(ps::ParamBEPS)
   (; wp, fc)
 end
 
+function root_uptake_weights!(weights, st::StateBEPS, availability)
+  (; wp, fc) = availability
+  n = st.n_layer
+  for i in 1:n
+    available = clamp((st.θ[i] - wp[i]) / (fc[i] - wp[i]), 0, 1)
+    weights[i] = st.w_root[i] * available
+  end
+  total = sum(@view weights[1:n])
+  iszero(total) && return st.w_norm
+  for i in 1:n
+    weights[i] /= total
+  end
+  weights
+end
+
+"""
+    BEPS.established_canopy(lai, Ω; lag=16)
+
+Daily crop coupling mask. Require one effective leaf layer (Ω × LAI ≥ 1)
+throughout the preceding `lag` days and today. No future LAI is used.
+This is a phenology proxy, not a measurement of rooting depth.
+"""
+function established_canopy(lai::AbstractVector, Ω::Real; lag::Int=16)
+  lag >= 0 || throw(ArgumentError("lag must be nonnegative"))
+  0 < Ω <= 1 || throw(ArgumentError("clumping index must be in (0, 1]"))
+  active = falses(length(lai))
+  consecutive = 0
+  for (i, leaf_area) in enumerate(lai)
+    consecutive = Ω * leaf_area >= 1 ? consecutive + 1 : 0
+    active[i] = consecutive > lag
+  end
+  active
+end
+
 # Function to calculate soil water uptake from a layer
 """
     Root Water Uptake
@@ -78,12 +116,12 @@ end
 - `土壤蒸发`：仅发生在表层
 - `植被蒸腾`：根据根系分布，耗水可能来自于土壤的每一层
 """
-function Root_Water_Uptake(st::S, Trans_o::Float64, Trans_u::Float64, Evap_soil::Float64) where {
-  S<:Union{StateBEPS,Soil}}
+function Root_Water_Uptake(st::S, Trans_o::Float64, Trans_u::Float64, Evap_soil::Float64,
+  weights=st.w_norm) where {S<:Union{StateBEPS,Soil}}
 
   Trans = Trans_o + Trans_u
-  st.ETi[1] = Trans / ρ_w * st.w_norm[1] + Evap_soil / ρ_w
+  st.ETi[1] = Trans / ρ_w * weights[1] + Evap_soil / ρ_w
   for i in 2:st.n_layer
-    st.ETi[i] = Trans / ρ_w * st.w_norm[i]
+    st.ETi[i] = Trans / ρ_w * weights[i]
   end
 end

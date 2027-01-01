@@ -26,7 +26,7 @@ function surface_temperature_jl!(
   E_soil::FT, E_water_g::FT, E_snow_g::FT,
   G_soil1::FT, T_soil1_last::FT, T_soil0_last::FT,
   last::SnowLand{FT}, current::SnowLand{FT};
-  kstep=360.0, pressure::FT=FT(101.325)
+  kstep=360.0, pressure::FT=FT(101.325), snow_phase::Union{Bool,Symbol}=false
 ) where {FT<:AbstractFloat}
   # 从 last_in 读取上一步的温度
   T_surf_last = last.T_surf
@@ -94,8 +94,10 @@ function surface_temperature_jl!(
     G = clamp(G, -100.0, 100.0)
 
     # 相变检查
-    (T_snow0 > 0.0 && T_snow0_last <= 0.0 && z_snow > 0.0) && (T_snow0 = 0.0)
-    (T_snow0 < 0.0 && T_snow0_last >= 0.0 && z_water > 0.0) && (T_snow0 = 0.0)
+    if snow_phase === false
+      (T_snow0 > 0.0 && T_snow0_last <= 0.0 && z_snow > 0.0) && (T_snow0 = 0.0)
+      (T_snow0 < 0.0 && T_snow0_last >= 0.0 && z_water > 0.0) && (T_snow0 = 0.0)
+    end
 
     T_surf = T_snow0 * perc_snow_g + T_soil0 * (1 - perc_snow_g)
     T_surf = clamp(T_surf, T_air - 25.0, T_air + 25.0)
@@ -116,15 +118,29 @@ function surface_temperature_jl!(
     G_snow1 = κ_dry_snow * (T_snow1_last - T_snow2_last) / (z_snow - dz_snow_s1)
     T_snow1 = step_exp(T_snow1_last, G, G_snow1, cp_ice * ρ_snow * dz_snow_s2, Δt)
 
-    G_snow2 = (T_snow2_last - T_mix0_last) / ((0.5 * (z_snow - dz_snow_s12) / κ_dry_snow) + (dz_soil_s0 / κ_soil1))
-    T_snow2 = step_exp(T_snow2_last, G_snow1, G_snow2, cp_ice * ρ_snow * (z_snow - dz_snow_s12), Δt)
-
-    T_mix0 = step_exp(T_mix0_last, G_snow2, G_soil1, Cv_soil0 * dz_soil_s0, Δt)
+    bottom = z_snow - dz_snow_s12  # [m]
+    if snow_phase === :conductive
+      # T_soil0_last is the centre of layer 1. Use one flux on both sides
+      # of the interface; UpdateHeatFlux accounts for soil heat storage.
+      r_soil = 0.5z_soil1 / κ_soil1
+      # Implicit basal loss keeps even a thin bottom layer from overshooting.
+      r_store = Δt / (cp_ice * ρ_snow * bottom)  # [m² K W⁻¹]
+      G_snow2 = (T_snow2_last - T_soil0_last + G_snow1 * r_store) /
+                (0.5bottom / κ_dry_snow + r_soil + r_store)
+      T_mix0 = T_soil0_last + G_snow2 * r_soil
+      G = G_snow2
+    else
+      G_snow2 = (T_snow2_last - T_mix0_last) / (0.5bottom / κ_dry_snow + dz_soil_s0 / κ_soil1)
+      T_mix0 = step_exp(T_mix0_last, G_snow2, G_soil1, Cv_soil0 * dz_soil_s0, Δt)
+    end
+    T_snow2 = step_exp(T_snow2_last, G_snow1, G_snow2, cp_ice * ρ_snow * bottom, Δt)
     T_soil0 = T_mix0
 
     # 相变检查
-    (T_snow0 > 0.0 && T_snow0_last <= 0.0 && z_snow > 0.0) && (T_snow0 = 0.0)
-    (T_snow0 < 0.0 && T_snow0_last >= 0.0 && z_water > 0.0) && (T_snow0 = 0.0)
+    if snow_phase === false
+      (T_snow0 > 0.0 && T_snow0_last <= 0.0 && z_snow > 0.0) && (T_snow0 = 0.0)
+      (T_snow0 < 0.0 && T_snow0_last >= 0.0 && z_water > 0.0) && (T_snow0 = 0.0)
+    end
 
     T_surf = T_snow0
   end
@@ -140,7 +156,7 @@ function surface_temperature!(
   z_snow::FT, z_water::FT, ρ_snow::FT, f_snow_g::FT, Gheat_g::FT,
   Evap_soil::FT, Evap_SW::FT, Evap_SS::FT;
   kstep=360.0, pressure::FT=FT(101.325), ground_skin::Bool=false,
-  fix_Tsoil::Bool=false) where {FT<:AbstractFloat}
+  snow_phase::Union{Bool,Symbol}=false, fix_Tsoil::Bool=false) where {FT<:AbstractFloat}
 
   UpdateThermal_κ(state, ps)  # Soil Thermal Conductivity module by L. He
   UpdateThermal_Cv(state, ps)
@@ -171,7 +187,7 @@ function surface_temperature!(
     state.G[1],
     Tsoil[2],             # T_soil1: 第一层土壤温度 [°C]
     Tsoil[1],             # T_soil0:
-    Tsnow_p, Tsnow_c; kstep, pressure)
+    Tsnow_p, Tsnow_c; kstep, pressure, snow_phase)
 
   fix_Tsoil || (state.Tsoil_c[1] = T_soil0) # 更新 soil 的当前温度状态
   return G

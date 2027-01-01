@@ -16,7 +16,9 @@ include("helper.jl")
 include("BEPS_helper.jl")
 
 """
-    s_coszs(jday::Int, j::Int, lat::Float64, lon::Float64)
+    s_coszs(jday::Int, hour::Real, lat::Float64, lon::Float64)
+
+UTC hour, with optional fractional hours for interval-centred radiation.
 
 # Example
 ```julia
@@ -24,7 +26,7 @@ jday, hour, lat, lon = 20, 12, 20., 120.
 s_coszs(jday, hour, lat, lon)
 ```
 """
-function s_coszs(jday::Int, hour::Int, lat::Float64, lon::Float64)
+function s_coszs(jday::Int, hour::Real, lat::Float64, lon::Float64)
   Delta = 0.006918 - 0.399912 * cos(jday * 2π / 365.0) + 0.070257 * sin(jday * 2π / 365.0) -
           0.006758 * cos(jday * 4π / 365.0) + 0.000907 * sin(jday * 4π / 365.0)
   # delta is the declination angle of sun.

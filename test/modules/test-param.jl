@@ -12,6 +12,21 @@ using BEPS
   end
 end
 
+@testset "ParamVeg positional constructors" begin
+  for FT in (Float32, Float64)
+    veg = BEPS.InitParam_Veg("DBF"; FT)
+    args = ntuple(i -> getfield(veg, i), 21)
+    for p in (ParamVeg{FT}(args...), ParamVeg(args...))
+      @test p isa ParamVeg{FT}
+      @test ntuple(i -> getfield(p, i), 21) === args
+      @test p.b_free === veg.b_free === FT(0.0038)
+    end
+    b_free = FT(0.002)
+    @test ParamVeg{FT}(args..., b_free).b_free === b_free
+    @test ParamVeg(args..., b_free).b_free === b_free
+  end
+end
+
 @testset "ParamVeg clumping index" begin
   @test BEPS.InitParam_Veg("ENF").Ω ≈ 0.62
   @test BEPS.InitParam_Veg("DBF").Ω ≈ 0.70

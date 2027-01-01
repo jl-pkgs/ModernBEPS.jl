@@ -57,7 +57,8 @@ function beps_main(forcing::MetSeries, lai::Vector, dates;
     # /***** start simulation modules *****/
     if version == "julia"
       inter_prg_jl(jday, hour, lon, lat, _lai, clumping,
-        met, params, state, mid_flux, mid_ET, cache; fix_Ta_annual, fix_snowpack, Ta_annual)
+        met, params, state, mid_flux, mid_ET, cache; fix_Ta_annual, fix_snowpack, Ta_annual,
+        SolveSM_fn=SolveSM_BEPS) # 保留与 C 版本相同的土壤水算法
       save_state!(states, state, i, SF, VF)
     elseif version == "c"
       inter_prg_c(jday, hour, lon, lat, _lai, clumping,

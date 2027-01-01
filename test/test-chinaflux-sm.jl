@@ -11,7 +11,7 @@ include("../Project_ChinaFlux/sm_calibration.jl")
     function check_profile(ps)
         (; profile, layers, kv, dz_cm) = ps.hydraulic
         z = cumsum(dz_cm) .- dz_cm ./ 2
-        @test profile.K_sat ≈ kv.kv[1] .* exp.(-kv.f[1] .* z)
+        @test profile.K_sat ≈ kv.kv .* exp.(-kv.f .* z)
         for field in (:θ_sat, :ψ_sat, :b, :K_sat)
             @test getproperty.(layers, field) == getproperty(profile, field)
         end
@@ -26,6 +26,12 @@ include("../Project_ChinaFlux/sm_calibration.jl")
     end
 
     check_profile(model)
+    # 通用更新只改指定层；全剖面共享参数是站点率定的约束。
+    layered = deepcopy(model)
+    update!(layered, [[:hydraulic, :kv, :kv, 2], [:hydraulic, :kv, :f, 2]], [0.35, 0.015])
+    check_profile(layered)
+    @test layered.hydraulic.K_sat[2] ≈ 0.35 * exp(-0.015 * 10)
+    @test layered.hydraulic.K_sat[1] == model.hydraulic.K_sat[1]
     ref = step_sm(model)
     @test step_sm(sm_candidate(model, paths, theta0)) == ref
     candidate = sm_candidate(model, paths, theta)
@@ -96,10 +102,12 @@ end
     for (x, result) in ((theta0, baseline), (theta, candidate))
         ps = sm_candidate(model, paths, x)
         flux, _, states, _, irrigation = simulate_irrigated(forcing, lai, dates;
-            ps, state=InitState0(ps, forcing), lon, lat)
+            ps, state=InitState0(ps, forcing), lon, lat, SolveSM_fn=kw.SolveSM_fn)
         @test sum(irrigation) > 0
         @test isequal(result, BEPS_GOF(flux, states, dates_local, obs; depths_SM, depths_TS))
-        @test evaluate(x; site="GRA_test")[2].SM_5cm != result[2].SM_5cm
+        dry = eval_sm(x, model, forcing, lai, dates; kw..., site="CRO_test", FluxDay=obs, irrigate=false)
+        @test isequal(dry, evaluate(x; site="GRA_test"))
+        @test dry[2].SM_5cm != result[2].SM_5cm
     end
     @test baseline[2].SM_5cm != candidate[2].SM_5cm
 
@@ -198,6 +206,12 @@ end
     end
     kw_eval = (; site="GRA_test", lon=120.0, lat=40.0, depths_SM, depths_TS, FluxDay=obs)
     support = sm_support(obs, dates, depths_SM; sm_goal=:RMSE)
+    b_path = [[:hydraulic, :profile, :b, 1]]
+    sm = [eval_sm([b], model, forcing, lai, dates; paths=b_path, kw_eval...)[2].SM_5cm
+          for b in (6.6, 9.9)]
+    @test maximum(abs, sm[2] .- sm[1]) > 1e-5
+    @test sm[2] == eval_sm([9.9], model, forcing, lai, dates;
+        paths=b_path, kw_eval..., SolveSM_fn=SolveSM_BonanConservative)[2].SM_5cm
     kw = (; paths, support, kw_eval..., SolveSM_fn=counted_bonan)
     gof_base, sim_base, _ = eval_sm(theta0, model, forcing, lai, dates;
         paths, kw_eval..., SolveSM_fn=SolveSM_Bonan)

@@ -12,6 +12,8 @@ import ModelParams: HydraulicProfile, ThermalProfile, ThermalBaseLayers, KvLayer
 import ModelParams: get_params, parameters, update!, get_opt_info
 import ModelParams: filter_params, update_params!
 
+const DEFAULT_B_FREE = 0.0038  # [m s⁻¹ K⁻¹ᐟ³]
+
 @bounds @with_kw mutable struct ParamVeg{FT<:AbstractFloat}
   # lc::Int = 1
   # Ω0::FT = 0.7             # // clumping_index
@@ -47,7 +49,17 @@ import ModelParams: filter_params, update_params!
   # # coefficient reflecting the sensitivity of stomata to VPD/moderately N-stressed plants
   N_leaf::FT = 1.74 + 0.71 | (0.5, 5.0)   # leaf Nitrogen content, mean value + 1 SD [g/m2]
   slope_Vc::FT = 33.79 / 57.7 | (0.3, 1.0) # slope for Vcmax-N relationship
+
+  # Kondo & Ishida (1997)，光滑至粗糙表面的自然对流交换速度系数 [m s⁻¹ K⁻¹ᐟ³]
+  b_free::FT = DEFAULT_B_FREE | (0.0011, 0.0038)
 end
+
+# 保留新增 b_free 前的 21 个位置参数构造方式。
+ParamVeg{FT}(args::Vararg{Any,21}) where {FT<:AbstractFloat} =
+  ParamVeg{FT}(args..., FT(DEFAULT_B_FREE))
+
+ParamVeg(has_understory::Bool, is_bforest::Bool, values::Vararg{FT,19}) where {FT<:AbstractFloat} =
+  ParamVeg{FT}(has_understory, is_bforest, values...)
 
 
 include("GlobalData.jl")

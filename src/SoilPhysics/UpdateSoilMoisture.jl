@@ -3,10 +3,14 @@
 # extraction through canopy transpiration.  The net water applied to the
 # surface layer is the snowmelt plus precipitation plus the throughfall
 # of canopy dew minus surface runoff and evaporation.
-# CLM3.5 uses a zero-flow bottom boundary condition.
+# Bonan uses free drainage. The explicit BEPS control retains its zero-flow bottom.
 include("Modules.jl")
 include("SolveSM_BEPS.jl")
 include("SolveSM_Bonan.jl")
+
+const DEFAULT_SM_SOLVER = SolveSM_BonanConservative
+_default_sm_solver(::StateBEPS, ::ParamBEPS) = DEFAULT_SM_SOLVER
+_default_sm_solver(::Union{StateBEPS,Soil}, ::Union{ParamBEPS,Soil}) = SolveSM_BEPS
 
 
 # !deprecated：兼容 Soil 结构体
@@ -14,7 +18,7 @@ UpdateSoilMoisture(soil::Soil, kstep::Float64) = UpdateSoilMoisture(soil, soil, 
 
 
 """
-    UpdateSoilMoisture(st, ps, kstep; fix_sm=false, fix_Tsoil=false, SolveSM_fn=SolveSM_BEPS)
+    UpdateSoilMoisture(st, ps, kstep; fix_sm=false, fix_Tsoil=false, SolveSM_fn=SolveSM_BonanConservative)
 
 更新土壤水分状态 `st.θ`，JAX 风格 `(st, ps)` 签名。
 
@@ -25,11 +29,11 @@ UpdateSoilMoisture(soil::Soil, kstep::Float64) = UpdateSoilMoisture(soil, soil, 
 # 关键字
 - `fix_sm=true`：仅更新地表积水，不改变土壤水分状态（观测土壤水模式）。
 - `fix_Tsoil=true`：水分求解后按指定土温诊断冰比例，不再按含水量变化缩放。
-- `SolveSM_fn`：土壤水求解器，可选 `SolveSM_BEPS`（显式步长自适应）或
-  `SolveSM_Bonan`（Bonan-Q0 隐式 Crank-Nicolson）。
+- `SolveSM_fn`：`StateBEPS` 与 `ParamBEPS` 默认使用全时段守恒的 `SolveSM_BonanConservative`。
+  可传 `SolveSM_Bonan` 复现旧水势算法，或传 `SolveSM_BEPS` 复现原显式算法。旧 `Soil` 接口仍使用显式算法。
 """
 function UpdateSoilMoisture(st::S, ps::P, kstep::Float64;
-  fix_sm::Bool=false, fix_Tsoil::Bool=false, SolveSM_fn=SolveSM_BEPS) where {
+  fix_sm::Bool=false, fix_Tsoil::Bool=false, SolveSM_fn=_default_sm_solver(st, ps)) where {
   S<:Union{StateBEPS,Soil},P<:Union{ParamBEPS,Soil}}
 
   n = st.n_layer

@@ -25,7 +25,7 @@ end
 
 function predict(theta::Vector{FT}, model::ParamBEPS{FT},
   forcing::MetSeries{FT}, lai::Vector{FT}, dates_UTC::Vector{DateTime};
-  paths, lon::FT, lat::FT, site="", SolveSM_fn=SolveSM_BEPS) where {FT<:AbstractFloat}
+  paths, lon::FT, lat::FT, site="", SolveSM_fn=DEFAULT_SM_SOLVER, irrigate::Bool=true) where {FT<:AbstractFloat}
 
   model = deepcopy(model)
   params = parameters(model; paths)
@@ -34,7 +34,7 @@ function predict(theta::Vector{FT}, model::ParamBEPS{FT},
 
   state = InitState0(model, forcing)
   df_fluxes, df_ET, states, caches = simulate_site(forcing, lai, dates_UTC;
-    ps=model, state, lon, lat, site, SolveSM_fn)
+    ps=model, state, lon, lat, site, SolveSM_fn, irrigate)
 
   BEPS.update!(model, paths, theta_prev) # 恢复原参数值
   df_fluxes, df_ET, states, caches
@@ -43,10 +43,10 @@ end
 function goodness(theta::Vector{FT}, model::ParamBEPS{FT},
   forcing::MetSeries{FT}, lai::Vector{FT}, dates_UTC::Vector{DateTime};
   paths, lon::FT, lat::FT, depths_SM::Vector{FT}, depths_TS::Vector{FT}, FluxDay::DataFrame,
-  site="", SolveSM_fn=SolveSM_BEPS, ignored...) where {FT<:AbstractFloat}
+  site="", SolveSM_fn=DEFAULT_SM_SOLVER, irrigate::Bool=true, ignored...) where {FT<:AbstractFloat}
 
   df_fluxes, df_ET, states, caches = predict(theta, model, forcing, lai, dates_UTC;
-    paths, lon, lat, site, SolveSM_fn)
+    paths, lon, lat, site, SolveSM_fn, irrigate)
 
   dates_local = dates_UTC .+ Hour(8) # [UTC] -> [local]
   gof, data_sim, data_obs = BEPS_GOF(df_fluxes, states, dates_local, FluxDay;

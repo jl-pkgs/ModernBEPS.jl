@@ -40,16 +40,14 @@ begin
   m_snow = Layer3(0.1, 0.2, 0.3)
   perc_snow = Layer3(0.1, 0.2, 0.3)
   area_snow = Layer2(0.1, 0.2)
-  r1 = call_jl()
-  r2 = call_c()
-
-  @test call_jl() == call_c()
+  # Julia and libm can round the snow-density exponential differently.
+  @test all(isapprox.(call_jl(), call_c(); rtol=1e-13))
 
   Tair = 0.0001 # near zero, 精度不足存在一定问题
   m_snow = Layer3(0.1, 0.2, 0.3)   # value was changed
   perc_snow = Layer3(0.1, 0.2, 0.3)
   area_snow = Layer2(0.1, 0.2)
-  @test call_jl() == call_c()
+  @test all(isapprox.(call_jl(), call_c(); rtol=1e-13))
 end
 
 @testset "snowpack_stage3" begin

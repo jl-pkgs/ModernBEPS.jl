@@ -11,7 +11,7 @@
 - `ETi_obs`    : 各层蒸散发 [m s-1]，`nlayer × ntime` 矩阵；`nothing` 时全为0
 - `Tsoil_obs`  : 各层土壤温度 [°C]，`nlayer × ntime`；`nothing` 时默认5°C（不冻结）
 - `kstep`      : 子时间步长 [s]
-- `SolveSM_fn` : 土壤水求解器函数，默认 `SolveSM_BEPS`
+- `SolveSM_fn` : 默认 `SolveSM_BonanConservative`；旧水势法和显式法分别为 `SolveSM_Bonan`、`SolveSM_BEPS`
 
 # Returns
 DataFrame，列：`date`, `z_water`, `inf`, `θ1`…`θn`
@@ -22,7 +22,7 @@ function simulate_SM(forcing::MetSeries, dates::AbstractVector;
   ETi_obs::Union{Nothing,AbstractMatrix}=nothing,
   Tsoil_obs::Union{Nothing,AbstractMatrix}=nothing,
   kstep::Float64=360.0,
-  SolveSM_fn=SolveSM_BEPS)
+  SolveSM_fn=DEFAULT_SM_SOLVER)
 
   state = deepcopy(state)
   ntime = forcing.ntime
@@ -68,7 +68,7 @@ _sm_varname(depth_m) = Symbol("SM_$(Int(depth_m * 100))cm")
 function predict_SM(theta::Vector{FT}, model::ParamBEPS{FT},
   forcing::MetSeries{FT}, dates::Vector{DateTime};
   paths, ETi_obs=nothing, Tsoil_obs=nothing,
-  SolveSM_fn=SolveSM_BEPS) where {FT<:AbstractFloat}
+  SolveSM_fn=DEFAULT_SM_SOLVER) where {FT<:AbstractFloat}
 
   model = deepcopy(model)
   BEPS.update!(model, paths, theta)
@@ -91,7 +91,7 @@ function goodness_SM(theta::Vector{FT}, model::ParamBEPS{FT},
   forcing::MetSeries{FT}, dates::Vector{DateTime};
   paths, SM_obs::DataFrame, depths_SM::Vector{FT},
   ETi_obs=nothing, Tsoil_obs=nothing,
-  SolveSM_fn=SolveSM_BEPS) where {FT<:AbstractFloat}
+  SolveSM_fn=DEFAULT_SM_SOLVER) where {FT<:AbstractFloat}
 
   df_sim = predict_SM(theta, model, forcing, dates;
     paths, ETi_obs, Tsoil_obs, SolveSM_fn)
@@ -132,7 +132,7 @@ function optim_SM(model::ParamBEPS{FT}, forcing::MetSeries{FT},
   SM_obs::DataFrame, depths_SM::Vector{FT},
   goal::Symbol=:KGE, maxn::Int=200,
   ETi_obs=nothing, Tsoil_obs=nothing,
-  SolveSM_fn=SolveSM_BEPS) where {FT<:AbstractFloat}
+  SolveSM_fn=DEFAULT_SM_SOLVER) where {FT<:AbstractFloat}
 
   params_all = parameters(model;)
   isnothing(paths) && (paths = filter(x -> x.path[1] == :hydraulic, params_all))

@@ -184,3 +184,5 @@ end
     @test run_energy(; opts..., kstep=3600.0, mean_fluxes=true)[1] == run_energy(; opts..., kstep=3600.0)[1]
     @test_throws ArgumentError run_energy(; mean_fluxes=true, kstep=350.0)
 end
+
+include("test-moist-node.jl")

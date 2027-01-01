@@ -53,6 +53,32 @@ function ParamBEPS(VegType::Union{AbstractString,Integer}, SoilType::Union{Abstr
   )
 end
 
+# Infiltration reads profile vectors; Bonan and irrigation read individual layers.
+function _sync_hydraulic!(model::ParamBEPS)
+  (; profile, layers, kv, dz_cm) = model.hydraulic
+  ModelParams.update_hydraulic!(profile)
+  if kv isa KvExpLayers
+    # ChinaFlux evaluates each exponential at the layer centre [cm].
+    z = zero(eltype(dz_cm))
+    for i in eachindex(layers)
+      profile.K_sat[i] = kv_at_depth(kv[i], i, z + dz_cm[i] / 2)  # [cm h⁻¹]
+      z += dz_cm[i]
+    end
+  else
+    ModelParams._sync_ksat!(kv, profile, dz_cm)
+  end
+  for i in eachindex(layers)
+    layers[i] = profile[i]
+  end
+  return model
+end
+
+function update!(model::ParamBEPS, paths::AbstractVector, values::Vector; params=nothing)
+  invoke(ModelParams.update!, Tuple{Any,AbstractVector,Vector}, model, paths, values; params)
+  any(path -> first(path) === :hydraulic, paths) && _sync_hydraulic!(model)
+  return nothing
+end
+
 nlayer(::ParamBEPS{FT,N}) where {FT,N} = N
 
 function Base.getproperty(x::ParamBEPS, name::Symbol)

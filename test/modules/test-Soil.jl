@@ -216,9 +216,21 @@ end
   @test st.G[1:5] ≈ soil.G[1:5]
   @test st.ice_ratio[1:5] ≈ soil.ice_ratio[1:5]
 
-  # 测试 UpdateSoilMoisture
+  # 手工构造的旧状态没有厘米网格，默认 Bonan 应与完整初始化一致。
+  manual = deepcopy(st)
+  reference = deepcopy(st)
+  BEPS._init_bonan_grid!(reference, ps)
+  UpdateSoilMoisture(manual, ps, 3600.0)
+  UpdateSoilMoisture(reference, ps, 3600.0; SolveSM_fn=SolveSM_BonanConservative)
+  @test manual.Δz_cm[1:5] == ps.hydraulic.dz_cm
+  @test manual.Δz₊ₕ_cm[1:5] ≈ [7.5, 15.0, 30.0, 82.5, 62.5]
+  @test all(isfinite, manual.θ) && all(isfinite, manual.ψ)
+  @test manual.θ == reference.θ
+  @test manual.ψ == reference.ψ
+
+  # 旧 Soil 路径仍使用显式求解器，比较相同算法的两种接口。
   UpdateSoilMoisture(soil, 3600.0)
-  UpdateSoilMoisture(st, ps, 3600.0)
+  UpdateSoilMoisture(st, ps, 3600.0; SolveSM_fn=SolveSM_BEPS)
   @test st.θ[1:5] ≈ soil.θ[1:5]
   @test st.inf ≈ soil.inf
   @test st.z_water ≈ soil.z_water

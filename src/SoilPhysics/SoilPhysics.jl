@@ -4,7 +4,7 @@ export UpdateHeatFlux, UpdateThermal_Cv,
   UpdateThermal_κ,
   soil_water_factor_v2,
   UpdateSoilMoisture, Root_Water_Uptake,
-  SolveSM_BEPS, SolveSM_Bonan
+  SolveSM_BEPS, SolveSM_Bonan, SolveSM_BonanConservative
 
 
 get_hydraulic(ps::ParamBEPS) = ps.hydraulic

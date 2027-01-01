@@ -98,8 +98,8 @@ function RunModel(SITE; maxn=1000, outdir="Project_ChinaFlux/OUTPUT/ALL/Bonan/NS
   ismissing(z_overstory) || (model.veg.z_canopy_o = z_overstory)
 
   state = InitState0(model, forcing)
-  @time df_fluxes, df_ET, states, caches = simulate(forcing, lai, dates_UTC;
-    ps=model, state, lon, lat, SolveSM_fn)
+  @time df_fluxes, df_ET, states, caches = simulate_site(forcing, lai, dates_UTC;
+    ps=model, state, lon, lat, site=SITE, SolveSM_fn)
   @time gof, data_sim, data_obs = BEPS_GOF(df_fluxes, states, dates_local, FluxALL;
     depths_SM, depths_TS)
 
@@ -113,7 +113,7 @@ function RunModel(SITE; maxn=1000, outdir="Project_ChinaFlux/OUTPUT/ALL/Bonan/NS
   ] |> DataFrame
   paths = opts.path
 
-  kw_loss = (; lon, lat, depths_SM, depths_TS, FluxDay=FluxALL,
+  kw_loss = (; site=SITE, lon, lat, depths_SM, depths_TS, FluxDay=FluxALL,
     goal, goal_multiplier, SolveSM_fn)
 
   @time theta_opt = optim(model, forcing, lai, dates_UTC; paths, maxn, kw_loss...)

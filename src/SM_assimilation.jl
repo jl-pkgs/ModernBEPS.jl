@@ -1,4 +1,4 @@
-# Opt in with `using BEPS; include("src/sm_assimilation.jl")`.
+# Opt in with `using BEPS; include("src/SM_assimilation.jl")`.
 import BEPS
 using Dates: Date, DateTime, Day, Hour
 
@@ -88,7 +88,7 @@ end
 
 """
     simulate_sm_assim(forcing, lai, dates; ps, state, SM_obs=nothing,
-                      sm_dates=dates, SolveSM_fn=BEPS.SolveSM_BEPS, kwargs...)
+                      sm_dates=dates, SolveSM_fn=BEPS.SolveSM_BonanConservative, kwargs...)
 
 Run `BEPS.simulate` with optional daily soil-moisture assimilation. Pass a
 layer-by-hour `SM_obs` matrix [m³/m³] with daily means labelled at **the next
@@ -115,7 +115,7 @@ unchanged and the fifth result is zero. All other model options are forwarded.
 """
 function simulate_sm_assim(forcing, lai, dates;
     ps, state, SM_obs::Union{Nothing,AbstractMatrix}=nothing, sm_dates=dates,
-    SolveSM_fn=BEPS.SolveSM_BEPS, kstep=360.0,
+    SolveSM_fn=BEPS.DEFAULT_SM_SOLVER, kstep=360.0,
     min_daily_rise=SM_ASSIM_DEFAULTS.min_daily_rise,
     max_daily_rise=SM_ASSIM_DEFAULTS.max_daily_rise,
     min_model_deficit=SM_ASSIM_DEFAULTS.min_model_deficit,

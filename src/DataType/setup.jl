@@ -14,12 +14,21 @@ function _calc_Δz₊ₕ_cm(dz_cm::AbstractVector, N::Int)
   Δz₊ₕ
 end
 
+function _init_bonan_grid!(st::StateBEPS, ps::ParamBEPS)
+  N = Int(st.n_layer)
+  N == ps.N || throw(DimensionMismatch("soil layer counts differ between state and parameters"))
+  dz_cm = ps.hydraulic.dz_cm
+  all(x -> 0 < x < Inf, dz_cm) || throw(ArgumentError("expected positive layer thickness [cm]"))
+  st.Δz_cm[1:N] .= dz_cm
+  st.Δz₊ₕ_cm .= _calc_Δz₊ₕ_cm(dz_cm, N)
+  st
+end
+
 function _init_state(ps::ParamBEPS, Tsoil, Ta, θ0, z_snow)
   N = ps.N
   st = StateBEPS(; n_layer=Cint(N), N)
   st.dz[1:N] .= ps.dz
-  st.Δz_cm[1:N] .= ps.hydraulic.dz_cm[1:N]
-  st.Δz₊ₕ_cm   .= _calc_Δz₊ₕ_cm(ps.hydraulic.dz_cm, N)
+  _init_bonan_grid!(st, ps)
   UpdateRootFraction!(st, ps)
   Init_Soil_T_θ!(st, Float64(Tsoil), Float64(Ta), Float64(θ0), Float64(z_snow))
   st.Tsnow_c .= Float64(Ta)

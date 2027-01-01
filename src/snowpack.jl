@@ -118,6 +118,21 @@ function snowpack_stage2_jl(evapo_snow_o::Float64, evapo_snow_u::Float64, m_snow
 end
 
 
+# Above 2 cm, convert the provisional snow temperature to a mass transfer.
+# Match the heat capacity of the surface layer in surface_temperature_jl!.
+function snow_phase_change!(land, snow, density, depth, water, cover)
+  active = depth > 0.05 ? 0.02 : depth  # [m]
+  capacity = 2228.261 * density * active  # [J m⁻² K⁻¹]
+  fusion = 3.34e5  # [J kg⁻¹]
+  melt = clamp(capacity * land.T_snow0 / fusion, -water * ρ_w, snow.g)
+  cooling = melt * fusion / capacity
+  land.T_snow0 -= cooling
+  land.T_surf -= depth > 0.05 ? cooling : cover * cooling
+  snow.g -= melt
+  return snow.g / density, max(0.0, water + melt / ρ_w)
+end
+
+# Legacy C-compatible path below.
 # 热量释放用于融雪（Tsnow -> 0）
 # - pos: 融化
 # - neg: 冻结

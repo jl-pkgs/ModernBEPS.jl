@@ -1,5 +1,78 @@
 using BEPS, Test
 
+@testset "Soil water balance and solver selection" begin
+  @testset "One hour of rain on dry cropland" begin
+    dt = 360.0  # [s]
+    for (options, expected) in ((NamedTuple(), 0.0), ((; SolveSM_fn=SolveSM_Bonan), -1.9867325924))
+      st, ps = setup("CRO", "loam"; θ0=0.18)
+      st.r_rain_g = 15 / 3.6e6  # 15 mm h⁻¹ → m s⁻¹
+      initial = copy(st.θ)
+      output = 0.0
+      for _ in 1:10
+        UpdateSoilMoisture(st, ps, dt; options...)
+        output += 1000 * dt * st.runoff + dt / 360 * st.K[ps.N]  # [mm]
+      end
+      storage = 1000 * sum(i -> (st.θ[i] - initial[i]) * st.dz[i], 1:ps.N)
+      @test storage + 1000 * st.z_water + output - 15 ≈ expected atol=1e-9
+    end
+  end
+
+  @testset "Initial excess returns upward before time stepping" for full in (false, true)
+    st, ps = setup(25, 8; θ0=0.4115)  # 第五层超饱和 2.78125 mm
+    dt = 360.0  # [s]
+    n = ps.N
+    sat = ps.hydraulic.θ_sat
+    if full
+      st.θ[1:n-1] .= sat[1:n-1]
+      st.θ[1] += 0.05  # 表层另有 2.5 mm，入渗能力仍应为正
+      st.r_rain_g = 1e-6  # [m s⁻¹] 分段求解，余水只返还一次
+    end
+    θ0, ψ0 = copy(st.θ), copy(st.ψ)
+    UpdateSoilMoisture(st, ps, dt)
+    @test st.θ_prev == θ0
+    @test st.ψ_prev == ψ0
+    @test all(0 .<= st.θ[1:n] .<= sat)
+    @test st.r_waterflow[n-1] < 0
+    for i in 1:n
+      input = i == 1 ? st.inf : st.r_waterflow[i-1]
+      storage = 1000 * (st.θ[i] - θ0[i]) * st.dz[i]  # [mm]
+      @test storage ≈ (input - st.r_waterflow[i]) * dt / 360 atol=1e-11
+    end
+    if full
+      @test st.θ[1:n] ≈ sat
+      @test (st.K[n] - st.inf) * dt / 360 ≈ 2.78125 + 2.5
+      surface = 1000 * (st.z_water + st.runoff * dt)
+      @test surface ≈ 1000 * dt * st.r_rain_g - st.inf * dt / 360
+    else
+      @test st.θ[4] - θ0[4] > 0.01 * sat[4]
+      @test iszero(st.inf) && iszero(st.z_water) && iszero(st.runoff)
+    end
+  end
+
+  @testset "A net sink cannot withdraw more than the entire profile supplies" begin
+    st, ps = setup("CRO", "loam"; θ0=1e-5)
+    st.ETi[1] = 1e-6  # [m s⁻¹]: 0.36 mm requested, only 0.022275 mm stored
+    initial = copy(st.θ)
+    @test_throws DomainError UpdateSoilMoisture(st, ps, 360.0)
+    @test st.θ == initial
+    # The same demand is feasible when surface water is available.
+    _, _, _, raw = SolveSM_BonanConservative(st, ps, 0.36, 360.0)
+    @test raw + 100 * 360 * st.ETi[1] ≈ 0 atol=1e-12
+  end
+
+  @testset "BEPS resets free drainage when switching solvers" begin
+    st, ps = setup("CRO", "loam"; θ0=0.3)
+    UpdateSoilMoisture(st, ps, 360.0)
+    @test st.r_waterflow[ps.N] > 0
+    clean = deepcopy(st)
+    clean.r_waterflow[ps.N] = 0.0
+    SolveSM_BEPS(st, ps, 0.0, 360.0)
+    SolveSM_BEPS(clean, ps, 0.0, 360.0)
+    @test iszero(st.r_waterflow[ps.N])
+    @test st.θ == clean.θ
+  end
+end
+
 @testset "UpdateSoilMoisture(; SolveSM_fn=SolveSM_Bonan) — Bonan-Q0 implicit solver" begin
 
   # ── 通用初始化 ───────────────────────────────────────────────────────────
@@ -192,7 +265,7 @@ using BEPS, Test
     st_q0 = deepcopy(st_explicit)
 
     θ_before = copy(st_explicit.θ)
-    UpdateSoilMoisture(st_explicit, ps, 3600.0; fix_sm=true)
+    UpdateSoilMoisture(st_explicit, ps, 3600.0; fix_sm=true, SolveSM_fn=SolveSM_BEPS)
     UpdateSoilMoisture(st_q0, ps, 3600.0; fix_sm=true, SolveSM_fn=SolveSM_Bonan)
 
     @test st_explicit.θ == θ_before
@@ -224,7 +297,7 @@ using BEPS, Test
     Root_Water_Uptake(st_new, 5e-4, 2e-4, 1e-4)
 
     for _ in 1:24
-      UpdateSoilMoisture(st_old, ps, 3600.0)
+      UpdateSoilMoisture(st_old, ps, 3600.0; SolveSM_fn=SolveSM_BEPS)
       UpdateSoilMoisture(st_new, ps, 3600.0; SolveSM_fn=SolveSM_Bonan)
     end
 

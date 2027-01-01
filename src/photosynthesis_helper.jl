@@ -1,4 +1,5 @@
-# TODO: Ta, 这里应该传入Leaf Temperature
+include("leaf_gas.jl")
+
 function photosynthesis(Tc_old::Leaf, R::Leaf, Ci_old::Leaf, leleaf::Leaf,
   Ta::Cdouble, ea::Cdouble, f_soilwater::Cdouble,
   g0_h2o::Cdouble, g1_h2o::Cdouble,
@@ -12,6 +13,10 @@ function photosynthesis(Tc_old::Leaf, R::Leaf, Ci_old::Leaf, leleaf::Leaf,
     fun = photosynthesis_c
   elseif version == "julia"
     fun = photosynthesis_jl
+  elseif version == "coupled"
+    fun = coupled_photosynthesis_jl
+  else
+    throw(ArgumentError("unknown photosynthesis version $version"))
   end
 
   Gs_new.o_sunlit, Ac.o_sunlit, Ci_new.o_sunlit =

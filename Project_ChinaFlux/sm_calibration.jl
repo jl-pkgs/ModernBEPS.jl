@@ -40,18 +40,12 @@ function with_kvexp(model::ParamBEPS{FT,N}) where {FT,N}
 end
 
 function sync_sm_profile!(model)
-  (; profile, layers, kv, dz_cm) = model.hydraulic
+  (; profile, kv) = model.hydraulic
   # ψ_sat、b 和指数衰减参数全剖面共用，θ_sat 保留各层取值。
   for values in (profile.ψ_sat, profile.b, kv.kv, kv.f)
     fill!(values, first(values))
   end
-
-  z = cumsum(dz_cm) .- dz_cm ./ 2  # 层中心深度 [cm]
-  profile.K_sat .= kv.kv[1] .* exp.(-kv.f[1] .* z)  # [cm h⁻¹]
-  for i in eachindex(layers)
-    layers[i] = profile[i]  # Bonan 读取 layers，入渗计算读取 profile
-  end
-  return model
+  return BEPS._sync_hydraulic!(model)
 end
 
 function sm_candidate(model, paths, theta; penalize=false)
@@ -147,14 +141,14 @@ end
 function eval_sm(theta::Vector{FT}, model::ParamBEPS{FT}, forcing::MetSeries{FT},
   lai::Vector{FT}, dates_UTC::Vector{DateTime}; paths, lon::FT, lat::FT,
   depths_SM::Vector{FT}, depths_TS::Vector{FT}, FluxDay::DataFrame,
-  site, SolveSM_fn=SolveSM_BEPS, penalize=false) where {FT<:AbstractFloat}
+  site, SolveSM_fn=BEPS.DEFAULT_SM_SOLVER, irrigate::Bool=true, penalize=false) where {FT<:AbstractFloat}
 
   ps = sm_candidate(model, paths, theta; penalize)
   isnothing(ps) && return nothing
   state = InitState0(ps, forcing)
   # 观测仅用于事后 GOF，不传入站点模拟或灌溉。
   df_fluxes, _, states, _ = simulate_site(forcing, lai, dates_UTC;
-    ps, state, lon, lat, site, SolveSM_fn)
+    ps, state, lon, lat, site, SolveSM_fn, irrigate)
   obs = DataFrame(FluxDay; copycols=false)
   for var in sm_column.(depths_SM)
     obs[!, var] = [valid_sm_value(x) ? Float64(x) : NaN for x in FluxDay[!, var]]

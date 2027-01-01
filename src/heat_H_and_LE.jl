@@ -1,3 +1,5 @@
+include("canopy_heat.jl")
+
 function latent_heat(Ta::Float64, Ts::Float64, gw::Float64, met::NamedTuple)
   (; VPD, Δ, γ, cp, ρₐ) = met
   (VPD + Δ * (Ts - Ta)) * ρₐ * cp * gw / γ
@@ -47,10 +49,24 @@ end
 
 # Resistance from the diagnostic air node to the reference height [s m⁻¹].
 # A collapsed or inverted canopy has no positive interlayer path.
-function heat_node_resistance(node, ra_o, ra_u, ra_g)
+function heat_node_resistance(node, ra_o, ra_u, ra_g, exp_u=nothing)
   node === :overstory && return ra_o
   lower = min(ra_g, ra_o + max(ra_u, 0.0))
-  node === :midpoint ? (ra_o + lower) / 2 : lower
+  node === :understory && return lower
+  node === :midpoint && return (ra_o + lower) / 2
+  node === :distributed && !isnothing(exp_u) ||
+    throw(ArgumentError("expected a known heat node and an attenuation factor for :distributed"))
+  ra_o + mean_path_fraction(exp_u) * (lower - ra_o)
+end
+
+# 热源沿两参考高度之间的垂向距离均匀分布。沿用 ra_u 的指数廓线，
+# 对归一化阻力 expm1(αs)/expm1(α) 在 s ∈ [0,1] 上求平均。exp_u = exp(α)。
+function mean_path_fraction(exp_u::T) where {T<:AbstractFloat}
+  exp_u > 0 || throw(ArgumentError("expected positive exp_u"))
+  α = log(exp_u)
+  # 两高度重合或衰减很小时，直接相减会丢失有效数字。
+  abs(α) < T(0.01) && return T(0.5) - α * (inv(T(12)) - α^2 / T(720))
+  inv(α) - inv(exp_u - one(T))
 end
 
 # Steady heat exchange at fixed leaf and surface temperatures. Ground resistance
