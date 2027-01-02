@@ -6,94 +6,46 @@
   min(1.0, 1.25 * weight)
 end
 
+include("step_options.jl")
+
 """
-The inter-module function between main program and modules
+    inter_prg_jl(jday, hour, lon, lat, lai, Ω, forcing, ps, state, mid_flux, mid_ET, cache; ...)
 
-# Arguments
-
-- `clumping`  : clumping index
-- `param`     : parameter array according to land cover types
-- `soilp`     : soil coefficients according to land cover types and soil textures
-- `mid_flux`  : results struct
-- `root_availability`: optional Campbell thresholds from `BEPS.root_availability(ps)`;
-  redistributes root uptake. Set `couple_root_stress` to also use these weights
-  for canopy water stress at this step.
+Advance one hour in place. For a time series use `simulate`, which prepares
+the process options once. See docs/manual/inter_prg.typ for units and modes.
 """
-function inter_prg_jl(jday::Int, hour::Int, lon::T, lat::T,
-  lai::T, Ω::T,
-  forcing::Met, ps::ParamBEPS{T}, state::StateBEPS,
-  mid_flux::Flux, mid_ET::ETFlux, cache::LeafCache;
-  # 内循环参数
-  kstep::Float64=360.0, atol::Float64=0.02, maxn::Int=10,
-  relaxation::Float64=0.5, max_temperature_step::Float64=5.0,
-  legacy_temperature_bounds::Bool=true,
-  # 过程参数
-  fix_sm::Bool=false, fix_Tsoil::Bool=false,
-  fix_Ta_annual::Bool=true,
-  fix_snowpack::Bool=true, Ta_annual::Float64=10.0,
-  snow_phase::Union{Bool,Symbol}=false, soil_evap_fc=nothing, solar_midpoint::Bool=false,
-  root_availability=nothing, couple_root_stress::Bool=false,
-  pressure::T=T(101.325), couple_ground_longwave::Bool=false, longwave_transfer::Symbol=:legacy,
-  canopy_aerodynamic_resistance_share::T=zero(T), couple_momentum::Bool=false,
-  secant_momentum::Bool=false, ground_resistance::Symbol=:total,
-  canopy_air_node::Union{Bool,Symbol}=false, shared_heat_diagnostic::Bool=false,
-  leaf_heat_response::Symbol=:fixed, heat_node::Symbol=:overstory,
-  ground_skin::Union{Bool,Symbol}=false, conserve_shortwave::Bool=false, scatter_shortwave::Bool=false,
-  gross_gpp::Bool=false, mean_fluxes::Bool=false, coupled_leaf_gas::Bool=false,
-  sai=nothing, field_capacity=nothing, couple_leaf_area::Bool=false,
-  SolveSM_fn=DEFAULT_SM_SOLVER, heat_observer=nothing, soil_observer=nothing, pond_capacity=0.0,
-  kw...) where {T}
+function inter_prg_jl(jday::Int, hour::Int, lon::T, lat::T, lai::T, Ω::T,
+  forcing::Met, ps::ParamBEPS{T}, state::StateBEPS, mid_flux::Flux, mid_ET::ETFlux,
+  cache::LeafCache; pressure::T=T(101.325), sai=nothing, couple_root_stress::Bool=false,
+  pond_capacity=0.0, kw...) where {T}
 
-  @unpack Tc_old, Tc_new, Gh, Gw, Gw_wet,
-  GPP, LAI, PAI = cache
-  implicit_air = canopy_air_node === :implicit
-  canopy_air_node isa Bool || implicit_air || throw(ArgumentError(
-    "canopy_air_node must be false, true or :implicit"))
-  canopy_air_node = canopy_air_node !== false
-  0 <= canopy_aerodynamic_resistance_share <= 1 || throw(ArgumentError(
-    "canopy_aerodynamic_resistance_share must be within [0, 1]"))
-  canopy_air_node && canopy_aerodynamic_resistance_share > 0 && throw(ArgumentError(
-    "canopy_air_node and canopy_aerodynamic_resistance_share are mutually exclusive"))
+  inputs = (; jday, hour, lon, lat, lai, Ω, pressure, sai, couple_root_stress, pond_capacity)
+  inter_prg_jl(inputs, forcing, ps, state, mid_flux, mid_ET, cache, _step_options(ps; kw...))
+end
 
-  longwave_transfer in (:legacy, :leaf, :plant) ||
-    throw(ArgumentError("longwave_transfer must be :legacy, :leaf or :plant"))
-  snow_phase isa Bool || snow_phase === :conductive ||
-    throw(ArgumentError("snow_phase must be false, true or :conductive"))
-  shared_heat_diagnostic && !canopy_air_node && throw(ArgumentError(
-    "shared_heat_diagnostic requires canopy_air_node=true or :implicit"))
-  ground_resistance in (:total, :lower, :series) || throw(ArgumentError(
-    "ground_resistance must be :total, :lower or :series"))
-  secant_momentum && !(couple_momentum && implicit_air) && throw(ArgumentError(
-    "secant_momentum requires couple_momentum=true and canopy_air_node=:implicit"))
+# Hourly drivers and run-wide options have different lifetimes.
+function inter_prg_jl(inputs::NamedTuple, forcing::Met, ps::ParamBEPS{T},
+  state::StateBEPS, mid_flux::Flux, mid_ET::ETFlux, cache::LeafCache, options) where {T}
+
+  (; jday, hour, lon, lat, lai, Ω, pressure, sai, couple_root_stress, pond_capacity) = inputs
+  (; kstep, kloop, iteration, radiation, aerodynamics, canopy, soil, output, boundary) = options
+  (; fix_sm, fix_Tsoil, Ta_annual, root_availability, SolveSM_fn) = boundary
+  (; fix_Ta_annual, fix_snowpack, snow_phase, soil_evap_fc, field_capacity) = soil
+  (; solar_midpoint, couple_ground_longwave, longwave_transfer) = radiation
+  (; ground_skin, heat_node) = canopy
+  (; relaxation, legacy_temperature_bounds) = iteration
+  (; mean_fluxes, shared_heat_diagnostic, leaf_heat_response, heat_observer, soil_observer) = output
+  implicit_air = canopy.canopy_air_node === :implicit
+  canopy_air_node = canopy.canopy_air_node !== false
   coupled_skin = ground_skin === :coupled
-  ground_skin isa Bool || coupled_skin || throw(ArgumentError(
-    "ground_skin must be false, true or :coupled"))
-  coupled_skin && !implicit_air && throw(ArgumentError(
-    "ground_skin=:coupled requires canopy_air_node=:implicit"))
-  coupled_leaf_gas && !implicit_air && throw(ArgumentError(
-    "coupled_leaf_gas requires canopy_air_node=:implicit"))
-  if heat_node !== :overstory
-    (shared_heat_diagnostic || coupled_skin) && heat_node in (:midpoint, :understory, :distributed) ||
-      throw(ArgumentError("heat_node requires :overstory or a shared node with :midpoint, :understory or :distributed"))
-  end
-  if leaf_heat_response !== :fixed
-    shared_heat_diagnostic && leaf_heat_response in (:relaxed, :full, :moist) ||
-      throw(ArgumentError("leaf_heat_response requires :fixed or a shared node with :relaxed, :full or :moist"))
-  end
 
+  @unpack Tc_old, Tc_new, Gh, Gw, Gw_wet, GPP, LAI, PAI = cache
   CosZs::T = s_coszs(jday, solar_midpoint ? hour + 0.5 : hour, lat, lon)
   # ===== 1. 参数提取和计算 =====
   (; α_canopy_vis, α_canopy_nir,
     α_soil_sat, α_soil_dry, z_canopy_o, z_canopy_u, z_wind,
     kB_inv, rb_scale, ra_g_min, b_free,
     g0_w, g1_w, VCmax25, N_leaf, slope_Vc) = ps.veg
-  if implicit_air || leaf_heat_response === :moist
-    isfinite(b_free) && b_free > 0 || throw(ArgumentError("b_free must be finite and positive"))
-  end
-  if coupled_leaf_gas
-    g0_w > 0 && g1_w >= 0 && VCmax25 >= 0 || throw(ArgumentError(
-      "coupled_leaf_gas requires g0_w > 0, g1_w ≥ 0 and VCmax25 ≥ 0"))
-  end
   θ_res = ps.hydraulic.θ_res
   θ_sat = ps.hydraulic.θ_sat
 
@@ -136,7 +88,7 @@ function inter_prg_jl(jday::Int, hour::Int, lon::T, lat::T,
   pai_u = lai_u + stem_u
 
   geo_params = (; z_canopy_o, z_canopy_u, z_wind, Ω, lai_o, lai_u, pai_o, pai_u,
-    kB_inv, rb_scale, ra_g_min, b_free, canopy_aerodynamic_resistance_share, canopy_air_node)
+    kB_inv, rb_scale, ra_g_min, b_free)
   biophys_params = (; g0_w, g1_w, Vcmax_sunlit, Vcmax_shaded)
 
   # 对雪面温度进行限制
@@ -153,9 +105,6 @@ function inter_prg_jl(jday::Int, hour::Int, lon::T, lat::T,
     copyto!(state.Tsoil_p, 1, state.Tsoil_c, 1, state.n_layer)
     Update_ice_ratio(state; fix_Tsoil)
   end
-  kloop = round(Int, step / kstep) # default, 360秒/步, 10步/小时
-  mean_fluxes && !(kloop > 0 && kloop * kstep ≈ step) &&
-    throw(ArgumentError("mean_fluxes requires equal substeps spanning one hour"))
   et_sum = zero(SVector{12, Float64})
   gpp_sum = zero(SVector{4, Float64})
   rn_sum = 0.0
@@ -216,11 +165,7 @@ function inter_prg_jl(jday::Int, hour::Int, lon::T, lat::T,
     radiation_o, radiation_u, radiation_g, rg_wind, _, Tcan, ecan, ra_o, ra_u, n_iter, converged, R_air =
       solve_canopy_energy_balance!(
         cache, met, forcing, geo_params, snow_params, biophys_params,
-        Tc, H_canopy_o, CosZs, f_soilwater, frac_water;
-        atol, maxn, relaxation, max_temperature_step, legacy_temperature_bounds,
-        conserve_shortwave, scatter_shortwave, gross_gpp, couple_leaf_area, implicit_air, pressure,
-        skin, heat_node, couple_ground_longwave, coupled_leaf_gas, longwave_transfer, couple_momentum,
-        secant_momentum, ground_resistance
+        Tc, H_canopy_o, CosZs, f_soilwater, options; pressure, skin
       )
     RHcan = clamp(100 * ecan / cal_es(Tcan), 0.0, 100.0)
     Tleaf_air = canopy_air_node ? Tcan : Tair
@@ -415,35 +360,26 @@ end
 
 
 """
-    solve_canopy_energy_balance!(cache, met, forcing, geo_params, snow_params, biophys_params,
-        Tc, H_canopy_o, CosZs, f_water)
+    solve_canopy_energy_balance!(cache, met, forcing, geo_params, snow_params,
+        biophys_params, Tc, H_canopy_o, CosZs, f_soilwater, options; pressure, skin)
 
-# Arguments
-- `atol`: Absolute tolerance for Tc convergence (default: 0.02°C)
-- `maxn`: Maximum number of iterations (default: 10)
-- `relaxation`: Leaf-temperature under-relaxation factor (default: 0.5)
-- `max_temperature_step`: Trust-region limit per raw temperature update (default: 5°C)
-- `legacy_temperature_bounds`: Retain the calibrated `[-3, +5]°C` bounds (default: true)
-
-Aerodynamic parameters `kB_inv`, `rb_scale`, and `ra_g_min` are managed by
-`ModelParams` through `ps.veg`.
-
-Iteratively solves the canopy energy balance to determine canopy temperatures and fluxes.
-Extracted from `inter_prg_jl` to improve readability and maintainability.
+Solve the canopy energy balance for one substep. Aerodynamic calibration
+parameters (`kB_inv`, `rb_scale`, `ra_g_min`, `b_free`) come from `ps.veg`.
 """
 function solve_canopy_energy_balance!(
   cache::LeafCache, met::NamedTuple, forcing::Met,
   geo_params, snow_params, biophys_params,
-  Tc::Layer3{T}, H_canopy_o::Float64, CosZs::T, f_soilwater::T, frac_water::Layer2{T};
-  atol::Float64=0.02, maxn::Int=10,
-  relaxation::Float64=0.5, max_temperature_step::Float64=5.0,
-  legacy_temperature_bounds::Bool=true, conserve_shortwave::Bool=false,
-  scatter_shortwave::Bool=false, gross_gpp::Bool=false, couple_leaf_area::Bool=false,
-  implicit_air::Bool=false, pressure::T=T(101.325),
-  skin=nothing, heat_node::Symbol=:overstory, couple_ground_longwave::Bool=false,
-  coupled_leaf_gas::Bool=false, longwave_transfer::Symbol=:legacy, couple_momentum::Bool=false,
-  secant_momentum::Bool=false, ground_resistance::Symbol=:total
+  Tc::Layer3{T}, H_canopy_o::Float64, CosZs::T, f_soilwater::T, options;
+  pressure::T, skin
 ) where {T}
+
+  (; atol, maxn, relaxation, max_temperature_step, legacy_temperature_bounds) = options.iteration
+  (; conserve_shortwave, scatter_shortwave, couple_ground_longwave, longwave_transfer) = options.radiation
+  (; canopy_aerodynamic_resistance_share, couple_momentum, secant_momentum, ground_resistance) = options.aerodynamics
+  (; couple_leaf_area, coupled_leaf_gas, heat_node) = options.canopy
+  implicit_air = options.canopy.canopy_air_node === :implicit
+  canopy_air_node = options.canopy.canopy_air_node !== false
+  gross_gpp = options.output.gross_gpp
 
   # Unpack required variables
   @unpack pc, ac, Ra, Cs_old, Cs_new, Ci_old,
@@ -454,9 +390,8 @@ function solve_canopy_energy_balance!(
   (; ρₐ, cp, VPD, ea, Δ, γ) = met
   (; Tair, RH, Uz, Rln_in) = forcing
   (; z_canopy_o, z_canopy_u, z_wind, Ω, lai_o, lai_u, pai_o, pai_u,
-    kB_inv, rb_scale, ra_g_min, b_free, canopy_aerodynamic_resistance_share,
-    canopy_air_node) = geo_params
-  (; perc_snow_o, perc_snow_u, frac_snow, α_v_sw, α_n_sw, α_v, α_n) = snow_params
+    kB_inv, rb_scale, ra_g_min, b_free) = geo_params
+  (; perc_snow_o, perc_snow_u, frac_snow, frac_water, α_v_sw, α_n_sw, α_v, α_n) = snow_params
   (; g0_w, g1_w, Vcmax_sunlit, Vcmax_shaded) = biophys_params
 
   Rs = forcing.Rs # Directly use shortwave radiation

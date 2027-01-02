@@ -42,6 +42,10 @@ function beps_main(forcing::MetSeries, lai::Vector, dates;
   theta = par2theta(params.veg; clumping, VegType=VegCode)
 
   Ta_annual = mean(forcing.Tair)
+  # 保留与 C 版本相同的土壤水算法。
+  options = if version == "julia"
+    _step_options(params; fix_Ta_annual, fix_snowpack, Ta_annual, SolveSM_fn=SolveSM_BEPS)
+  end
   jdays = dayofyear.(dates)
   hours = hour.(dates) .+ 1  # 转为1-based (1:24)
 
@@ -56,9 +60,9 @@ function beps_main(forcing::MetSeries, lai::Vector, dates;
 
     # /***** start simulation modules *****/
     if version == "julia"
-      inter_prg_jl(jday, hour, lon, lat, _lai, clumping,
-        met, params, state, mid_flux, mid_ET, cache; fix_Ta_annual, fix_snowpack, Ta_annual,
-        SolveSM_fn=SolveSM_BEPS) # 保留与 C 版本相同的土壤水算法
+      inputs = (; jday, hour, lon, lat, lai=_lai, Ω=clumping, pressure=FT(101.325),
+        sai=nothing, couple_root_stress=false, pond_capacity=0.0)
+      inter_prg_jl(inputs, met, params, state, mid_flux, mid_ET, cache, options)
       save_state!(states, state, i, SF, VF)
     elseif version == "c"
       inter_prg_c(jday, hour, lon, lat, _lai, clumping,

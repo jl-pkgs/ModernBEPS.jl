@@ -87,6 +87,31 @@ state0, _ = setup(ps; Ta, Tsoil=2.2, θ0=0.4115, z_snow=0.0)
     end
   end
 
+  @testset "Grouped hourly process options" begin
+    met = forcing[1:24]
+    run_step(; opts...) = simulate(met, LAI[1:1], dates[1:24]; ps, state=state0, opts...)
+    groups = (iteration=(maxn=20, atol=0.02f0), radiation=(solar_midpoint=true,),
+      aerodynamics=(couple_momentum=true,), canopy=(canopy_air_node=:implicit,),
+      soil=(fix_Ta_annual=false,), output=(mean_fluxes=true,))
+    flat = merge(values(groups)...)
+    @test (@inferred BEPS._step_options(ps; groups...)) == BEPS._step_options(ps; flat...)
+    a, b = run_step(; groups...), run_step(; flat...)
+    @test isequal(a[1], b[1]) && isequal(a[2], b[2])
+    @test a[3].vectors.θ == b[3].vectors.θ
+    @test a[3].vectors.Tsoil_c == b[3].vectors.Tsoil_c
+
+    # The old simulate spelling used to disappear into kw... without effect.
+    annual = run_step()[3].vectors.Tsoil_c
+    hourly = run_step(soil=(fix_Ta_annual=false,))[3].vectors.Tsoil_c
+    @test hourly != annual
+    @test run_step(fix_annual_Ta=false)[3].vectors.Tsoil_c == hourly
+    @test_throws ArgumentError run_step(maxnn=20)
+    @test_throws ArgumentError run_step(soil=(maxn=20,))
+    @test_throws ArgumentError run_step(iteration=(maxn=20,), maxn=10)
+    @test_throws ArgumentError run_step(fix_Ta_annual=false, fix_annual_Ta=true)
+    @test_throws ArgumentError run_step(canopy=(ground_skin=:coupled,))
+  end
+
   # --- 6. state0 不被修改 ---
   @testset "state0 not mutated" begin
     θ_before = copy(state0.θ)
