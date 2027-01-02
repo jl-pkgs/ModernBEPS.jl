@@ -60,6 +60,17 @@ using BEPS, Test
     @test raw + 100 * 360 * st.ETi[1] ≈ 0 atol=1e-12
   end
 
+  @testset "BEPS prescribed drainage is confined to one step" begin
+    st, ps = setup("CRO", "loam"; θ0=0.3)
+    initial = copy(st.θ)
+    SolveSM_BEPS(st, ps, 0.0, 360.0; bottom_flux=0.1)
+    @test st.r_waterflow[ps.N] == 0.1
+    loss = 1000 * sum(i -> (initial[i] - st.θ[i]) * st.dz[i], 1:ps.N) # [mm]
+    @test loss ≈ 0.1 atol=1e-10
+    SolveSM_BEPS(st, ps, 0.0, 360.0)
+    @test iszero(st.r_waterflow[ps.N])
+  end
+
   @testset "BEPS resets free drainage when switching solvers" begin
     st, ps = setup("CRO", "loam"; θ0=0.3)
     UpdateSoilMoisture(st, ps, 360.0)

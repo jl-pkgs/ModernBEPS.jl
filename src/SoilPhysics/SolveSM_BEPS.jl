@@ -1,11 +1,12 @@
 """
-    SolveSM_BEPS(st, ps, inf, kstep; on_clip=nothing)
+    SolveSM_BEPS(st, ps, inf, kstep; bottom_flux=0.0, on_clip=nothing)
 
-显式土壤水求解。可用 `on_clip(i, ΔS, Δt)` 记录每个自适应子步的限幅，
+显式土壤水求解。`bottom_flux` 为步内固定的底部通量 [cm h⁻¹]，向下为正，默认封闭。
+可用 `on_clip(i, ΔS, Δt)` 记录每个自适应子步的限幅，
 其中 i 为土层编号，ΔS 为限幅造成的有符号储量变化 [mm]，Δt 为子步长度 [s]。
 仅在限幅改变含水量时调用。观测器不改变入渗量或求解结果。
 """
-function SolveSM_BEPS(st::S, ps::P, inf::Float64, kstep::Float64; on_clip=nothing) where {
+function SolveSM_BEPS(st::S, ps::P, inf::Float64, kstep::Float64; bottom_flux::Float64=0.0, on_clip=nothing) where {
   S<:Union{StateBEPS,Soil},P<:Union{ParamBEPS,Soil}}
 
   n = st.n_layer
@@ -13,7 +14,7 @@ function SolveSM_BEPS(st::S, ps::P, inf::Float64, kstep::Float64; on_clip=nothin
   (; dz, f_water, Kavg, Kmid, ψ, θ, ETi, r_waterflow) = st
 
   st.inf = inf  # [cm h⁻¹] 显式方案按传入量扣水，直接调用也要记录入渗。
-  r_waterflow[n] = 0.0  # 零通量底边界，不沿用 Bonan 的自由排水。
+  r_waterflow[n] = bottom_flux  # 不沿用前一步或其他求解器的底部通量。
   total_t, max_Fb = 0.0, 0.0
   @inbounds while total_t < kstep
     # 为了解决相互依赖的关系，循环寻找稳态
